@@ -2,7 +2,7 @@
 // No network calls: screenshots and PDFs are read here with bundled Tesseract and pdf.js.
 {
 'use strict';
-const APP_VERSION="4";
+const APP_VERSION="5";
 const SOURCES=[["Google Pay","--s-gpay"],["Milk Basket","--s-mb"],["Cash","--s-cash"],["Card","--s-card"],["UPI","--s-upi"],["Bank transfer","--s-bank"],["Other","--s-oth"]];
 // Money out: "spend" is gone, "invest" comes back to you.
 const OUT_CATS=[["Groceries","spend"],["Food & eating out","spend"],["Transport","spend"],["Fuel","spend"],["Bills & utilities","spend"],["Mobile & internet","spend"],["Rent & home","spend"],["Shopping","spend"],["Health","spend"],["Education","spend"],["Entertainment","spend"],["Travel","spend"],["Personal care","spend"],["Gifts & donations","spend"],["Insurance","spend"],["Loan EMI","spend"],["Fees & charges","spend"],["Other","spend"],
@@ -479,14 +479,13 @@ $("pvAll").onchange=e=>{for(const c of $("pvBody").querySelectorAll(".chk"))c.ch
 setItems(load());
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 
-// ---------- updates: a new version waits until you tap Refresh, then the app reloads with your data as it was
-if("serviceWorker" in navigator){const hadController=!!navigator.serviceWorker.controller;let reloading=false;
- navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!hadController||reloading)return;reloading=true;location.reload()});
- navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(reg=>{
-  const offer=w=>{if(!w)return;$("upd").hidden=false;$("updGo").disabled=false;$("updGo").onclick=()=>{$("updGo").disabled=true;w.postMessage("skipWaiting")}};
-  if(reg.waiting&&navigator.serviceWorker.controller)offer(reg.waiting);
-  reg.addEventListener("updatefound",()=>{const w=reg.installing;if(w)w.addEventListener("statechange",()=>{if(w.state==="installed"&&navigator.serviceWorker.controller)offer(w)})});
-  const check=()=>reg.update().catch(()=>{});
-  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")check()});setInterval(check,3600000);
-  return navigator.serviceWorker.ready}).then(readInbox).catch(()=>{})}
+// ---------- updates: opening the app always loads the newest version (the service worker fetches the page fresh).
+// If a newer version goes live while the app sits open in the background, a bar offers Refresh when you come back to it.
+if("serviceWorker" in navigator){let reg=null;
+ navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>{reg=r;return navigator.serviceWorker.ready}).then(readInbox).catch(()=>{});
+ const offer=()=>{if(!$("upd").hidden)return;$("upd").hidden=false;$("updGo").disabled=false;$("updGo").onclick=()=>{$("updGo").disabled=true;location.reload()}};
+ const check=async()=>{if(reg)reg.update().catch(()=>{});
+  try{const j=await(await fetch("version.json?t="+Date.now(),{cache:"no-store"})).json();if(+j.v>+APP_VERSION)offer()}catch(_){}};
+ check();document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")check()});setInterval(check,1800000);
+}
 }

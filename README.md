@@ -33,7 +33,11 @@ Sharing into the app works on Android with Chrome. On an iPhone you can still us
 
 ## Updating the installed app
 
-Each change bumps `VERSION` in `sw.js`. When you open the app, it checks for a new version in the background; a yellow bar then says a new version is ready, and **Refresh** switches to it. Your entries stay as they are (they live in the phone's storage, not in the app files).
+Nothing to do on the phone. Every time the app is opened it loads the page fresh from this site (the saved copy is only used offline), so the newest version shows straight away. If a new version goes live while the app is open in the background, a yellow bar offers **Refresh** when you come back to it. Your entries live in the phone's storage, not in the app files, so updates never touch them.
+
+The big reader files in `vendor/` (about 15 MB) are kept in their own cache across updates, so an update downloads only about 100 KB.
+
+When releasing a change, bump the version in four places together: `VERSION` in `sw.js`, `APP_VERSION` in `app.js`, `v` in `version.json`, and the `?v=` on `app.js` and `styles.css` in `index.html`. Bump `LIB` in `sw.js` only when a file in `vendor/` changes.
 
 ## Licenses
 
