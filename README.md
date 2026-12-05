@@ -8,7 +8,8 @@ A small phone app that shows, day by day, what you spent, what you invested and 
 - **Credit cards:** purchases count on the day you buy, on the card. The bill payment is a transfer, so nothing is counted twice.
 - **Statement check:** a bank or card statement's opening and closing balance is checked against the app. Rows missing from the app, app entries not on the statement, and balance jumps in the PDF are listed for you to fix.
 - **Reads on the phone:** many Google Pay and Milkbasket screenshots at once (Milkbasket orders are split by item into dairy, snacks and drinks, groceries and so on), Google Pay statement PDFs, and bank and credit card statement PDFs. Repeats are left unticked.
-- **Change or delete:** tap any entry. Deleting can be undone.
+- **Better screenshot reading (version 7):** the reader has no ₹ sign and skips very large text, so the app finds each ₹ by its shape, reads the page at a size the reader handles well, and reads every big amount a second time on its own line. Dark mode and coloured backgrounds are evened out first. All of this runs on the phone.
+- **Change or delete:** tap any entry. To delete many at once, tap **Select** in Transactions, tick the entries (or **Select all shown**), then **Delete**. Deleting can be undone.
 - **Reset:** always saves a backup file and a CSV to Downloads first, and keeps a copy you can bring back.
 - **Storage:** everything is kept in the phone's own database (IndexedDB) for this site, and the app asks Chrome not to clear it. Data from earlier versions is copied over on first open, and the old copy is left in place.
 

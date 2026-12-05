@@ -12,7 +12,7 @@
 //
 // When you change the app: bump VERSION here, APP_VERSION in app.js, "v" in version.json and the ?v= in index.html.
 // Bump LIB only when a file in vendor/ changes.
-const VERSION = "6";
+const VERSION = "7";
 const LIB = "lib-1";
 const SHELL = "shell";
 const INBOX = "share-inbox";

@@ -2,7 +2,7 @@
 // No network calls: screenshots and PDFs are read here with bundled Tesseract and pdf.js.
 {
 'use strict';
-const APP_VERSION="6";
+const APP_VERSION="7";
 const SOURCES=[["Google Pay","--s-gpay"],["Milk Basket","--s-mb"],["UPI","--s-upi"],["Card","--s-card"],["Cash","--s-cash"],["Bank transfer","--s-bank"],["Auto-debit","--s-bank"],["Other","--s-oth"]];
 // Buckets: spend (gone), invest (comes back), emi and prepay (home loan), in (money in), transfer (between your own accounts, never counted)
 const BUCKETS={spend:"Spent",invest:"Invested",emi:"Loan EMI",prepay:"Loan prepayment",in:"Received",transfer:"Transfer"};
@@ -447,10 +447,21 @@ function addEntries(list){const seen=new Set(items.map(keyOf));let added=0,paire
   seen.add(k);items.push(ne);added++}
  setItems(items);save();return{added,paired,skipped:list.length-added-paired}}
 function updateEntry(id,patch){items=items.map(x=>x.id===id?norm({...x,...patch,id:x.id,ts:x.ts}):x);setItems(items);save()}
-function removeEntry(id){const e=items.find(x=>x.id===id);if(!e)return;items=items.filter(x=>x.id!==id);setItems(items);save();lastDeleted=e;
+function removeEntry(id){const e=items.find(x=>x.id===id);if(!e)return;items=items.filter(x=>x.id!==id);setItems(items);save();lastDeleted=[e];
  toast(`Deleted ${e.payee||e.category} ${rupee2(e.amount)}.`,true)}
 function toast(msg,undo){$("toastMsg").textContent=msg;$("undo").hidden=!undo;$("toast").hidden=false;clearTimeout(undoTimer);undoTimer=setTimeout(()=>{$("toast").hidden=true;lastDeleted=null},undo?10000:5000)}
-$("undo").onclick=()=>{if(lastDeleted){items.push(lastDeleted);setItems(items);save();lastDeleted=null}$("toast").hidden=true};
+$("undo").onclick=()=>{if(lastDeleted){const have=new Set(items.map(x=>x.id));items.push(...lastDeleted.filter(x=>!have.has(x.id)));setItems(items);save();lastDeleted=null}$("toast").hidden=true};
+// select many entries in Transactions and delete them together
+let selMode=false;const sel=new Set();let shownIds=[];
+function selUi(){$("selBar").hidden=!selMode;$("selMode").textContent=selMode?"Done":"Select";$("selMode").setAttribute("aria-pressed",selMode);
+ const n=[...sel].filter(id=>shownIds.includes(id)).length;$("selCount").textContent=n?`${n} selected`:"Tap entries to select";$("selDel").disabled=!n;$("selDel").textContent=n?`Delete ${n}`:"Delete";
+ $("selAll").textContent=shownIds.length&&shownIds.every(id=>sel.has(id))?"Clear all":"Select all shown";$("logWrap").classList.toggle("selecting",selMode);document.body.classList.toggle("selecting",selMode)}
+$("selMode").onclick=()=>{selMode=!selMode;sel.clear();renderLog()};
+$("selAll").onclick=()=>{const all=shownIds.every(id=>sel.has(id));if(all)shownIds.forEach(id=>sel.delete(id));else shownIds.forEach(id=>sel.add(id));renderLog()};
+$("selDel").onclick=()=>{const ids=[...sel].filter(id=>shownIds.includes(id));if(!ids.length)return;
+ if(!confirm(`Delete ${ids.length} entr${ids.length>1?"ies":"y"}? You can undo this for a few seconds.`))return;
+ const gone=items.filter(x=>ids.includes(x.id)),tot=sum(gone.filter(x=>x.type==="out"));items=items.filter(x=>!ids.includes(x.id));sel.clear();selMode=false;setItems(items);save();lastDeleted=gone;
+ toast(`Deleted ${gone.length} entr${gone.length>1?"ies":"y"}${tot?`, ${rupee2(tot)} spent`:""}.`,true)};
 
 // ---------- figures
 const sum=l=>l.reduce((s,e)=>s+e.amount,0);
@@ -490,6 +501,7 @@ function matchesKind(e,f){const k=kindOf(e);
 function renderLog(){
  const q=$("q").value.trim().toLowerCase(),f=$("fKind").value,a=$("fAccF").value;
  const l=items.filter(e=>e.date.slice(0,7)===month&&matchesKind(e,f)&&(!a||(a==="__none"?e.type!=="transfer"&&!e.account:e.account===a||e.to===a))&&(!q||(e.payee+" "+e.category+" "+e.source+" "+(e.tags||[]).join(" ")+" "+accName(e.account)).toLowerCase().includes(q)));
+ shownIds=l.map(e=>e.id);for(const id of [...sel])if(!items.some(x=>x.id===id))sel.delete(id);selUi();
  $("txSum").textContent=l.length?`${l.length} entr${l.length>1?"ies":"y"}`+(f!=="transfer"?` · out ${rupee(sum(l.filter(e=>e.type==="out")))} · in ${rupee(sum(l.filter(e=>e.type==="in")))}`:""):"";
  if(!l.length){$("logWrap").innerHTML=`<div class="empty">${items.length?"Nothing matches in "+esc(monthName(month))+".":"Nothing yet. Tap + to bring in a Google Pay screenshot, a Milkbasket order or a bank statement."}</div>`;return}
  const byDay={};for(const e of l)(byDay[e.date]=byDay[e.date]||[]).push(e);
@@ -497,8 +509,10 @@ function renderLog(){
   return`<div class="day"><span>${esc(dt.toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"}))}</span><span class="dsum">${dIn?`<span class="pos">In ${rupee(dIn)}</span>`:""}${dOut?`<span>Out ${rupee(dOut)}</span>`:""}</span></div>`+
   de.map(e=>{const k=kindOf(e),sub=e.type==="transfer"?`${esc(accName(e.account))} → ${esc(accName(e.to))}`:`${esc(e.category)} · ${esc(accName(e.account))}${e.source!=="Other"?" · "+esc(e.source):""}`;
    const tg=(e.tags||[]).map(t=>`<span class="tag t-${t==="Need"?"need":t==="Want"?"want":"x"}">${esc(t)}</span>`).join("")+(k!=="spend"&&k!=="in"?`<span class="tag t-k">${esc(BUCKETS[k])}</span>`:"");
-   return`<button type="button" class="it" data-id="${esc(e.id)}"><span class="w"><b>${esc(e.payee||e.category)}</b><small>${sub}</small><span class="tags">${tg}</span></span><span class="amt${e.type==="in"?" pos":e.type==="transfer"?" mut":""}">${e.type==="in"?"+":e.type==="transfer"?"⇄ ":""}${rupee2(e.amount)}</span></button>`}).join("")}).join("")}
-$("logWrap").onclick=e=>{const b=e.target.closest("button.it");if(b)openEdit(b.dataset.id)};
+   const on=selMode&&sel.has(e.id);
+   return`<button type="button" class="it${on?" on":""}" data-id="${esc(e.id)}"${selMode?` aria-pressed="${on}"`:""}>${selMode?`<span class="ck" aria-hidden="true">${on?"✓":""}</span>`:""}<span class="w"><b>${esc(e.payee||e.category)}</b><small>${sub}</small><span class="tags">${tg}</span></span><span class="amt${e.type==="in"?" pos":e.type==="transfer"?" mut":""}">${e.type==="in"?"+":e.type==="transfer"?"⇄ ":""}${rupee2(e.amount)}</span></button>`}).join("")}).join("")}
+$("logWrap").onclick=e=>{const b=e.target.closest("button.it");if(!b)return;const id=b.dataset.id;
+ if(selMode){if(sel.has(id))sel.delete(id);else sel.add(id);renderLog()}else openEdit(id)};
 
 // ---------- charts
 const svg=$("chart");
@@ -683,17 +697,62 @@ async function getOcr(){if(ocrWorker)return ocrWorker;if(!window.Tesseract)await
  ocrWorker=await Tesseract.createWorker("eng",1,{workerPath:V+"worker.min.js",corePath:V,langPath:V,gzip:false,workerBlobURL:false,
   logger:m=>{if(m.status==="recognizing text")prog(m.progress,"Reading the screenshot…");else prog(0.05,"Getting the reader ready…")}});
  return ocrWorker}
-async function prepImage(blob){const bmp=await createImageBitmap(blob),scale=bmp.width<900?2:1,c=document.createElement("canvas");c.width=bmp.width*scale;c.height=bmp.height*scale;
- const x=c.getContext("2d");x.drawImage(bmp,0,0,c.width,c.height);const im=x.getImageData(0,0,c.width,c.height),p=im.data;let s=0;
- for(let i=0;i<p.length;i+=4){const g=0.299*p[i]+0.587*p[i+1]+0.114*p[i+2];p[i]=p[i+1]=p[i+2]=g;s+=g}
- if(s/(p.length/4)<128)for(let i=0;i<p.length;i+=4)p[i]=p[i+1]=p[i+2]=255-p[i];
- x.putImageData(im,0,0);return c}
+// Screenshot reading, all on the phone. Three fixes over a plain read:
+// 1) any text colour on any background (dark mode, coloured cards) becomes dark on white;
+// 2) the reader has no ₹ sign and misreads it as 2, 3, 7 or 1, so each ₹ is found by its shape and swapped for "$", which it reads well;
+// 3) the reader skips very large text, so the page is read at about 540 px wide and each big amount is read again on its own line.
+function bgGray(p,W,H){const cnt=new Map();for(let i=0;i<W*H;i+=7){const k=((p[i*4]>>3)<<10)|((p[i*4+1]>>3)<<5)|(p[i*4+2]>>3);cnt.set(k,(cnt.get(k)||0)+1)}
+ let bk=0,bn=-1;for(const [k,n] of cnt)if(n>bn){bn=n;bk=k}const br=((bk>>10)&31)*8+4,bgc=((bk>>5)&31)*8+4,bb=(bk&31)*8+4;
+ const g=new Uint8Array(W*H);for(let i=0;i<W*H;i++){const dr=p[i*4]-br,dg=p[i*4+1]-bgc,db=p[i*4+2]-bb;const d=Math.sqrt(dr*dr+dg*dg+db*db);g[i]=255-Math.min(255,d*1.4)}return g}
+function otsuG(g){const h=new Array(256).fill(0);for(const v of g)h[v]++;const n=g.length;let sum=0;for(let i=0;i<256;i++)sum+=i*h[i];let sB=0,wB=0,best=0,th=128;
+ for(let i=0;i<256;i++){wB+=h[i];if(!wB)continue;const wF=n-wB;if(!wF)break;sB+=i*h[i];const mB=sB/wB,mF=(sum-sB)/wF,v=wB*wF*(mB-mF)**2;if(v>best){best=v;th=i}}return th}
+function findRupees(gray,W,H,th){
+ const ink=new Uint8Array(W*H);for(let i=0;i<W*H;i++)ink[i]=gray[i]<th?1:0;
+ const lab=new Int32Array(W*H),stack=new Int32Array(W*H);let n=0;const found=[];
+ for(let s=0;s<W*H;s++){if(!ink[s]||lab[s])continue;n++;let sp=0;stack[sp++]=s;lab[s]=n;let x0=W,y0=H,x1=0,y1=0,cnt=0;
+  while(sp){const p=stack[--sp],x=p%W,y=(p/W)|0;cnt++;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
+   const nb=[p-1,p+1,p-W,p+W,p-W-1,p-W+1,p+W-1,p+W+1];for(const q of nb){if(q<0||q>=W*H)continue;const qx=q%W;if(Math.abs(qx-x)>1)continue;if(ink[q]&&!lab[q]){lab[q]=n;stack[sp++]=q}}}
+  const w=x1-x0+1,h=y1-y0+1;if(h<14||h>420||w<7||w/h<0.42||w/h>0.95||cnt<h*1.5)continue;
+  // row coverage of this component only
+  const cov=r=>{let c=0;const y=y0+r;for(let x=x0;x<=x1;x++)if(lab[y*W+x]===n)c++;return c/w};
+  const top=Math.ceil(h*0.5);let bars=0,inBar=false,lastBarEnd=-1;const barRows=[];
+  for(let r=0;r<top;r++){const c=cov(r);if(c>=0.72){if(!inBar){bars++;inBar=true;barRows.push(r)}}else if(c<0.5){if(inBar)lastBarEnd=r;inBar=false}}
+  if(bars!==2||barRows[0]>h*0.12)continue;
+  // the leg: bottom rows hold ink only on the right, the bottom-left corner is empty
+  let bl=0,br=0;for(let y=y1-Math.ceil(h*0.18);y<=y1;y++)for(let x=x0;x<=x1;x++)if(lab[y*W+x]===n){if(x<x0+w*0.4)bl++;else br++}
+  if(br===0||bl>br*0.55)continue;
+  // no full bar in the lower half (that would be a 2, Z or similar)
+  let lowBar=false;for(let r=Math.ceil(h*0.55);r<h;r++)if(cov(r)>=0.72){lowBar=true;break}
+  if(lowBar)continue;
+  found.push({x0,y0,x1,y1,w,h})}
+ return found}
+async function prepImage(blob){const bmp=await createImageBitmap(blob);const W=bmp.width,H=bmp.height;const c=document.createElement("canvas");c.width=W;c.height=H;
+ const x=c.getContext("2d",{willReadFrequently:true});x.drawImage(bmp,0,0);const im=x.getImageData(0,0,W,H),p=im.data;const g=bgGray(p,W,H);
+ let rs=[];try{rs=findRupees(g,W,H,otsuG(g)).filter(r=>r.y0>H*0.05)}catch(e){}
+ for(let i=0;i<W*H;i++){p[i*4]=p[i*4+1]=p[i*4+2]=g[i];p[i*4+3]=255}x.putImageData(im,0,0);
+ for(const r of rs){x.fillStyle="#fff";x.fillRect(r.x0-1,r.y0-1,r.w+2,r.h+2);x.fillStyle="#000";x.font=`${Math.round(r.h*1.08)}px sans-serif`;x.textBaseline="bottom";x.textAlign="left";x.fillText("$",r.x0,r.y1+Math.round(r.h*0.12))}
+ const sc=Math.min(2,Math.max(0.4,540/W));let out=c;if(sc!==1){out=document.createElement("canvas");out.width=Math.round(W*sc);out.height=Math.round(H*sc);const x2=out.getContext("2d");x2.imageSmoothingQuality="high";x2.drawImage(c,0,0,out.width,out.height)}
+ return{canvas:out,full:c,rs,sc}}
+async function readAmountAt(w,full,r){const W=full.width,H=full.height;const x0=Math.max(0,Math.round(r.x0-r.h*0.6)),x1=Math.min(W,Math.round(r.x1+r.h*9)),y0=Math.max(0,Math.round(r.y0-r.h*0.2)),y1=Math.min(H,Math.round(r.y1+r.h*0.35));
+ const k=Math.min(1,52/r.h),c=document.createElement("canvas");c.width=Math.round((x1-x0)*k)+40;c.height=Math.round((y1-y0)*k)+40;const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.imageSmoothingQuality="high";x.drawImage(full,x0,y0,x1-x0,y1-y0,20,20,c.width-40,c.height-40);
+ await w.setParameters({tessedit_pageseg_mode:"7"});const {data}=await w.recognize(c);await w.setParameters({tessedit_pageseg_mode:"3"});
+ const m=data.text.replace(/\s+/g," ").match(/([+\-]?)\s*\$\s*([\d,]+(?:\.\d{1,2})?)/);return m?m[1]+"₹"+m[2]:null}
+async function readShot(w,blob){const P=await prepImage(blob);const {data}=await w.recognize(P.canvas,{},{text:true,blocks:true});const lines=[];
+ for(const b of data.blocks||[])for(const pp of b.paragraphs||[])for(const l of pp.lines||[]){for(const ww of l.words||[])ww.text=ww.text.replace(/\$/g,"₹");const t1=linesFromBlocks({blocks:[{paragraphs:[{lines:[l]}]}]});if(t1)lines.push({y0:l.bbox.y0/P.sc,y1:l.bbox.y1/P.sc,t:t1.replace(/\$/g,"₹")})}
+ const dig=t=>(t.match(/\d/g)||[]).length,big=P.rs.filter(r=>r.h>=24&&r.y0>P.full.height*0.06);
+ for(const r of big){let a=null;try{a=await readAmountAt(w,P.full,r)}catch(e){try{await w.setParameters({tessedit_pageseg_mode:"3"})}catch(_){}}if(!a)continue;
+  const same=lines.filter(L=>L.y1>r.y0&&L.y0<r.y1),hit=same.find(L=>/₹\s*[\d,.]+/.test(L.t));
+  if(hit){const m=hit.t.match(/[+\-]?\s*₹\s*[\d,.]+/);if(dig(a)>dig(m[0]))hit.t=hit.t.replace(m[0],a)}else if(same[0])same[0].t+=" "+a;else lines.push({y0:r.y0,y1:r.y1,t:a})}
+ lines.sort((a,b)=>a.y0-b.y0);
+ // one big amount on the page: a stray ₹ in a line with no words (an icon misread) is not a payment
+ if(big.length===1){const r=big[0];for(const L of lines){if(L.y1>r.y0&&L.y0<r.y1)continue;if(!/[a-z]{2}/i.test(L.t.replace(/₹\s*[\d,.]+/g,"")))L.t=L.t.replace(/[+\-]?\s*₹\s*[\d,.]+/g,"")}}
+ return lines.map(L=>L.t).join("\n")||data.text}
 // many screenshots at once: each is read on the phone in turn, then they all come to one list to check
 let stopRead=false;
 async function readImages(blobs){const found=[];let raw="",failed=0,done=0;stopRead=false;
  let w;try{w=await getOcr()}catch(e){setBusy(null,"Couldn't start the screenshot reader. Check your connection once, then try again.");return}
  for(const [i,b] of blobs.entries()){if(stopRead)break;prog(i/blobs.length,blobs.length>1?`Reading screenshot ${i+1} of ${blobs.length}…`:"Reading the screenshot…");
-  try{const {data}=await w.recognize(await prepImage(b),{},{text:true,blocks:true});const t=linesFromBlocks(data)||data.text;raw+=(raw?"\n\n":"")+`[Screenshot ${i+1}]\n`+t;
+  try{const t=await readShot(w,b);raw+=(raw?"\n\n":"")+`[Screenshot ${i+1}]\n`+t;
    const got=parseOcr(t);if(!got.length)failed++;got.forEach(e=>{e.shot=i+1});found.push(...got)}catch(e){failed++}done++}
  $("raw").value=raw;const n=blobs.length;
  const head=n>1?`Read ${done} of ${n} screenshots${failed?`; ${failed} had no payment I could spot, so add ${failed>1?"those":"that one"} by hand`:""}. `:"";
@@ -764,7 +823,7 @@ addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferred=e;$("inst
 $("installBtn").onclick=async()=>{if(!deferred)return;deferred.prompt();await deferred.userChoice;deferred=null;$("installBtn").hidden=true};
 
 // ---------- tabs and wiring
-function go(t){tab=t;for(const p of["home","tx","acc"]){$("t-"+p).hidden=p!==t;const b=document.querySelector(`.nav [data-tab="${p}"]`);b.setAttribute("aria-current",p===t?"page":"false")}scrollTo(0,0);render()}
+function go(t){if(t!=="tx"&&selMode){selMode=false;sel.clear()}tab=t;for(const p of["home","tx","acc"]){$("t-"+p).hidden=p!==t;const b=document.querySelector(`.nav [data-tab="${p}"]`);b.setAttribute("aria-current",p===t?"page":"false")}scrollTo(0,0);render()}
 document.querySelector(".nav").onclick=e=>{const b=e.target.closest("[data-tab]");if(b)go(b.dataset.tab)};
 $("fab").onclick=()=>{$("fDate").value=today();$("add").showModal()};
 $("addClose").onclick=()=>$("add").close();

@@ -5,7 +5,7 @@
 <title>Daily Spending</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css?v=6">
+<link rel="stylesheet" href="styles.css?v=7">
 </head><body>
 <div class="upd" id="upd" hidden role="status"><span>A new version of the app is ready.</span><button type="button" id="updGo">Refresh</button></div>
 <header class="top"><h1 id="hdr">Your daily spending</h1>
@@ -36,7 +36,8 @@
   <select id="fAccF" aria-label="Account"></select>
   <input id="q" type="search" placeholder="Search payee, category, tag" aria-label="Search">
  </div>
- <p class="hint" id="txSum"></p>
+ <div class="selrow"><p class="hint" id="txSum"></p><button type="button" class="ghost" id="selMode" aria-pressed="false">Select</button></div>
+ <div class="selbar" id="selBar" hidden><span id="selCount"></span><button type="button" class="ghost" id="selAll">Select all shown</button><button type="button" class="danger" id="selDel" disabled>Delete</button></div>
  <div id="logWrap"></div>
 </section>
 
@@ -104,5 +105,5 @@
  <div class="btns end"><button type="button" id="rCancel">Cancel</button><button type="submit" class="danger" id="rGo">Save backup, then reset</button></div></form></dialog>
 
 <div class="toast" id="toast" hidden role="status"><span id="toastMsg"></span><button type="button" id="undo" hidden>Undo</button></div>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 </body></html>

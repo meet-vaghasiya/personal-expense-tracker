@@ -91,3 +91,10 @@ details{margin-top:14px}summary{cursor:pointer;color:var(--cob);min-height:36px}
 @media(max-width:420px){.bars>div,.grp>summary{grid-template-columns:6.5em minmax(0,1fr) 5.2em;font-size:14px}.pvr .g{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.pvr .g .pa{grid-column:1/-1}}
 @media(prefers-reduced-motion:no-preference){.fill{transition:width .4s ease}}
 .pvr .shot{grid-column:2;font-size:12px;color:var(--mut)}
+.selrow{display:flex;align-items:center;justify-content:space-between;gap:8px}.selrow .hint{margin:0}
+.selbar{position:fixed;left:8px;right:8px;bottom:calc(66px + env(safe-area-inset-bottom));z-index:7;box-shadow:0 4px 18px rgba(0,0,0,.18);max-width:744px;margin-inline:auto!important;display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 8px 6px 12px;margin:6px 0}
+.selbar #selCount{flex:1;font-weight:600}.selbar #selDel{border:1px solid var(--danger);border-radius:8px;padding:6px 12px;min-height:36px}.selbar #selDel:disabled{opacity:.45;border-color:var(--line)}
+.it .ck{flex:none;width:22px;height:22px;border:2px solid var(--mut);border-radius:6px;display:grid;place-items:center;font-size:14px;line-height:1;margin-top:2px}
+.it.on{border-color:var(--cob);box-shadow:inset 0 0 0 1px var(--cob)}.it.on .ck{background:var(--cob);border-color:var(--cob);color:#fff}
+#logWrap.selecting .it .w{flex:1}
+body.selecting #fab{display:none}#logWrap.selecting{padding-bottom:70px}
