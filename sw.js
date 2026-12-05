@@ -1,7 +1,7 @@
 // Daily Spending service worker: works offline and receives shared screenshots.
 // Nothing here talks to any server; shared files go into a local cache for the app to read.
 // Bump VERSION on every change so installed copies pick it up.
-const VERSION = "v3";
+const VERSION = "v4";
 const APP = "app-" + VERSION;
 const INBOX = "share-inbox";
 const FILES = [
@@ -19,12 +19,18 @@ self.addEventListener("install", e => {
     await c.addAll(FILES.map(f => new Request(f, {cache: "reload"})));
     // Version 2 has no Refresh button, so moving off it happens straight away.
     // From now on a new version waits until you tap Refresh in the app.
-    if (await caches.has("app-v2")) self.skipWaiting();
+    if (await caches.has("app-v2")) { self.fromV2 = true; self.skipWaiting(); }
   })());
 });
 self.addEventListener("message", e => { if (e.data === "skipWaiting") self.skipWaiting(); });
 self.addEventListener("activate", e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== APP && k !== INBOX).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(k => k !== APP && k !== INBOX).map(k => caches.delete(k)));
+    await self.clients.claim();
+    // An app still showing version 2 can't show the Refresh bar, so reload it into the new version once.
+    if (self.fromV2) for (const c of await self.clients.matchAll({type: "window"})) c.navigate(c.url).catch(() => {});
+  })());
 });
 self.addEventListener("fetch", e => {
   const url = new URL(e.request.url);
