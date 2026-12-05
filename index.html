@@ -7,16 +7,18 @@
 <link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="styles.css">
 </head><body>
+<div class="upd" id="upd" hidden role="status"><span>A new version of the app is ready.</span><button type="button" id="updGo">Refresh</button></div>
 <header class="strip"><div class="band">
   <h1 id="headline">Your daily spending</h1>
-  <div class="kpi"><small>Today</small><div class="num" id="kToday">₹0</div></div>
-  <div class="kpi"><small id="kMonthL">This month</small><div class="num" id="kMonth">₹0</div></div>
-  <div class="kpi"><small>Average a day</small><div class="num" id="kAvg">₹0</div></div>
+  <div class="kpi"><small>Spent today</small><div class="num" id="kToday">₹0</div></div>
+  <div class="kpi"><small id="kMonthL">Spent this month</small><div class="num" id="kMonth">₹0</div></div>
+  <div class="kpi"><small id="kInvL">Invested this month</small><div class="num" id="kInv">₹0</div></div>
+  <div class="kpi"><small id="kInL">Received this month</small><div class="num" id="kIn">₹0</div></div>
 </div></header>
 
 <section class="band">
   <h2>Last 30 days</h2>
-  <div class="fig"><svg id="chart" role="img" aria-label="Spending per day for the last 30 days"></svg></div>
+  <div class="fig"><svg id="chart" role="img" aria-label="Money spent, invested and received per day for the last 30 days"></svg></div>
   <div class="legend" id="legend"></div>
   <p class="note" id="store">Everything stays on this phone. Nothing is sent anywhere.</p>
   <button type="button" id="installBtn" hidden>Install on this phone</button>
@@ -25,16 +27,17 @@
 <section class="band grid2">
   <div class="panel">
     <h2>Bring in payments</h2>
-    <p class="hint">Share a Google Pay screenshot or statement PDF to this app from your gallery or files, or pick one here. It is read on this phone.</p>
+    <p class="hint">Share a Google Pay screenshot, a Milkbasket order, a Google Pay statement or your bank's monthly statement PDF to this app, or pick one here. It is read on this phone.</p>
     <label class="drop" for="fileIn">Pick screenshots or a PDF<input type="file" id="fileIn" accept="image/*,application/pdf" multiple></label>
     <div id="pwBox" hidden style="margin-top:10px"><label for="pw">This PDF has a password</label><div style="display:flex;gap:8px"><input id="pw" type="password"><button type="button" id="pwGo">Open</button></div></div>
     <div class="prog" id="prog" hidden><span id="progBar"></span></div>
     <p class="note" id="impNote" role="status"></p>
     <div id="preview" hidden>
-      <div class="scroll"><table class="pv"><thead><tr><th></th><th>Date</th><th>Paid to</th><th>Category</th><th style="text-align:right">Amount (₹)</th></tr></thead><tbody id="pvBody"></tbody></table></div>
+      <label class="all"><input type="checkbox" id="pvAll" checked> Tick all</label>
+      <div class="scroll"><table class="pv"><thead><tr><th></th><th>Type</th><th>Date</th><th>Paid to / from</th><th>Category</th><th style="text-align:right">Amount (₹)</th></tr></thead><tbody id="pvBody"></tbody></table></div>
       <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap"><button class="pri" type="button" id="pvAdd">Add ticked</button><button type="button" id="pvCancel">Cancel</button></div>
     </div>
-    <details id="rawBox" hidden><summary>Text read from the image</summary><textarea id="raw" readonly></textarea></details>
+    <details id="rawBox" hidden><summary>Text read from the file</summary><textarea id="raw" readonly></textarea></details>
     <details><summary>Paste bank SMS or a CSV instead</summary>
       <textarea id="txtIn" placeholder="Rs.250.00 debited from A/c XX1234 on 04-12-26 to VPA milkbasket@ybl UPI Ref 433912345678"></textarea>
       <div style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap"><button type="button" id="txtGo">Read as SMS</button><button type="button" id="csvGo">Read as CSV</button></div>
@@ -42,33 +45,56 @@
   </div>
 
   <form class="panel" id="addForm" autocomplete="off">
-    <h2>Add a spend</h2>
-    <div class="row"><div><label for="fAmt">Amount (₹)</label><input id="fAmt" type="number" inputmode="decimal" min="0" step="0.01" required></div>
-    <div><label for="fDate">Date</label><input id="fDate" type="date" required></div></div>
-    <div class="row"><div><label for="fSrc">Paid with</label><select id="fSrc"></select></div>
-    <div><label for="fCat">Category</label><select id="fCat"></select></div></div>
-    <div style="margin-bottom:12px"><label for="fNote">What for</label><input id="fNote" placeholder="Milk, bread, auto fare"></div>
+    <h2>Add by hand</h2>
+    <div class="row"><div><label for="fType">Type</label><select id="fType"></select></div>
+    <div><label for="fAmt">Amount (₹)</label><input id="fAmt" type="number" inputmode="decimal" min="0" step="0.01" required></div></div>
+    <div class="row"><div><label for="fDate">Date</label><input id="fDate" type="date" required></div>
+    <div><label for="fSrc" id="fSrcL">Paid with</label><select id="fSrc"></select></div></div>
+    <div class="row"><div><label for="fCat">Category</label><select id="fCat"></select></div>
+    <div><label for="fNote" id="fNoteL">What for</label><input id="fNote" placeholder="Milk, bread, auto fare"></div></div>
     <button class="pri" type="submit">Add</button>
     <p class="note" id="addNote" role="status"></p>
   </form>
 </section>
 
 <section class="band grid2">
-  <div><h2 id="catH">By category</h2><div class="bars" id="byCat"></div></div>
-  <div><h2 id="srcH">By source</h2><div class="bars" id="bySrc"></div></div>
+  <div><h2 id="catH">Where it went</h2><div id="split"></div><div class="bars" id="byCat"></div></div>
+  <div><h2 id="inH">Money in</h2><div class="bars" id="byIn"></div><h2 style="margin-top:24px">Paid with</h2><div class="bars" id="bySrc"></div></div>
 </section>
 
 <section class="band">
   <div class="toolbar"><h2 style="margin:0">Day by day</h2>
-    <div><div><label for="mPick">Month</label><input type="month" id="mPick"></div><div><label for="q">Search</label><input id="q" placeholder="Note or payee"></div></div></div>
+    <div><div><label for="mPick">Month</label><input type="month" id="mPick"></div>
+    <div><label for="fKind">Show</label><select id="fKind"><option value="all">Everything</option><option value="out">All money out</option><option value="spend">Spent (gone)</option><option value="invest">Investments</option><option value="in">Money in</option></select></div>
+    <div><label for="q">Search</label><input id="q" placeholder="Note or payee"></div></div></div>
+  <p class="hint">Tap any entry to change or delete it.</p>
   <div id="logWrap"></div>
 </section>
 
 <section class="band">
   <h2>Backup</h2>
-  <p class="hint">Your spends live only on this phone. Save a backup now and then, and before you clear Chrome's data or change phones.</p>
+  <p class="hint">Your entries live only on this phone. Save a backup now and then, and before you clear Chrome's data or change phones.</p>
   <div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" id="bkSave">Save backup file</button><label class="drop" for="bkIn" style="padding:10px 16px;border-style:solid">Restore from backup<input type="file" id="bkIn" accept="application/json,.json"></label><button type="button" id="csvSave">Save as CSV</button></div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:18px"><button type="button" class="danger" id="resetBtn">Reset the app</button><button type="button" id="unreset" hidden></button></div>
   <p class="note" id="bkNote" role="status"></p>
+  <p class="hint" id="ver"></p>
 </section>
+
+<div class="toast" id="toast" hidden role="status"><span id="toastMsg"></span><button type="button" id="undo">Undo</button></div>
+
+<dialog id="edit"><form method="dialog" class="dlg">
+  <h2>Change entry</h2>
+  <div class="row"><div><label for="eType">Type</label><select id="eType"></select></div><div><label for="eAmt">Amount (₹)</label><input id="eAmt" type="number" inputmode="decimal" min="0" step="0.01"></div></div>
+  <div class="row"><div><label for="eDate">Date</label><input id="eDate" type="date"></div><div><label for="eSrc">Source</label><select id="eSrc"></select></div></div>
+  <div style="margin-bottom:12px"><label for="eCat">Category</label><select id="eCat"></select></div>
+  <div style="margin-bottom:16px"><label for="eNote">Paid to / from</label><input id="eNote"></div>
+  <div class="dbtn"><button class="pri" id="eSave">Save</button><button id="eCancel">Cancel</button><button class="danger" id="eDel">Delete</button></div>
+</form></dialog>
+
+<dialog id="reset"><form method="dialog" class="dlg">
+  <h2>Reset the app?</h2>
+  <p>This first saves a backup file and a CSV of your <b id="rCount">0</b> entries to your phone's Downloads, then clears the app. You can bring them back from the Backup section afterwards.</p>
+  <div class="dbtn"><button class="danger" id="rGo">Save backup and reset</button><button id="rCancel">Cancel</button></div>
+</form></dialog>
 <script src="app.js"></script>
 </body></html>

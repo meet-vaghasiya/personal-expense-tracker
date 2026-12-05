@@ -1,6 +1,7 @@
 // Daily Spending service worker: works offline and receives shared screenshots.
 // Nothing here talks to any server; shared files go into a local cache for the app to read.
-const VERSION = "v2";
+// Bump VERSION on every change so installed copies pick it up.
+const VERSION = "v3";
 const APP = "app-" + VERSION;
 const INBOX = "share-inbox";
 const FILES = [
@@ -12,8 +13,16 @@ const FILES = [
   "./vendor/eng.traineddata"
 ];
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(APP).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil((async () => {
+    const c = await caches.open(APP);
+    // cache: "reload" skips the browser's own HTTP cache, so a new version never stores an old file
+    await c.addAll(FILES.map(f => new Request(f, {cache: "reload"})));
+    // Version 2 has no Refresh button, so moving off it happens straight away.
+    // From now on a new version waits until you tap Refresh in the app.
+    if (await caches.has("app-v2")) self.skipWaiting();
+  })());
 });
+self.addEventListener("message", e => { if (e.data === "skipWaiting") self.skipWaiting(); });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== APP && k !== INBOX).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });

@@ -1,6 +1,12 @@
 # Daily Spending
 
-A small phone app that shows what you spend each day, by source (Google Pay, Milk Basket, cash, card) and by category.
+A small phone app that shows, day by day, what you spent, what you invested and what money came in.
+
+- **Spent vs invested:** every category is either spending (gone) or an investment that comes back (SIP and mutual funds, stocks, FD and RD, PPF/NPS/EPF, gold, money lent).
+- **Money in:** salary, money received, refunds and cashback, interest, investments returned.
+- **Reads on the phone:** Google Pay screenshots (payment receipts, bill payments, history), Milkbasket and other order screenshots, Google Pay statement PDFs, and bank statement PDFs (the table of transactions is rebuilt from the page). The same UPI payment found in two places is added once.
+- **Change or delete:** tap any entry. Deleting can be undone.
+- **Reset:** always saves a backup file and a CSV to Downloads first, and keeps a copy you can bring back.
 
 - Share a Google Pay screenshot or statement PDF to it from your gallery or files. It reads the picture on your phone and shows what it found so you can check it before adding.
 - Everything stays on your phone. The app makes no network calls once installed: the text reader (Tesseract) and PDF reader (pdf.js) are bundled in `vendor/`.
@@ -24,6 +30,10 @@ The code goes online; your spending never does.
 Now, in your gallery, open a Google Pay screenshot, tap **Share**, and pick **Spending**.
 
 Sharing into the app works on Android with Chrome. On an iPhone you can still use the "Pick screenshots or a PDF" button.
+
+## Updating the installed app
+
+Each change bumps `VERSION` in `sw.js`. When you open the app, it checks for a new version in the background; a yellow bar then says a new version is ready, and **Refresh** switches to it. Your entries stay as they are (they live in the phone's storage, not in the app files).
 
 ## Licenses
 
