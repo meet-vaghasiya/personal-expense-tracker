@@ -174,7 +174,7 @@ const prog=(p,label)=>{$("prog").hidden=p==null;$("progBar").style.width=Math.ro
 function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement("script");s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
 let ocrWorker=null;
 async function getOcr(){if(ocrWorker)return ocrWorker;if(!window.Tesseract)await loadScript(V+"tesseract.min.js");
- ocrWorker=await Tesseract.createWorker("eng",1,{workerPath:V+"worker.min.js",corePath:V,langPath:V,gzip:true,workerBlobURL:false,
+ ocrWorker=await Tesseract.createWorker("eng",1,{workerPath:V+"worker.min.js",corePath:V,langPath:V,gzip:false,workerBlobURL:false,
   logger:m=>{if(m.status==="recognizing text")prog(m.progress,"Reading the screenshot…");else prog(0.05,"Getting the reader ready…")}});
  return ocrWorker}
 async function prepImage(blob){const bmp=await createImageBitmap(blob),scale=bmp.width<900?2:1,c=document.createElement("canvas");c.width=bmp.width*scale;c.height=bmp.height*scale;

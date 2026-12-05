@@ -1,6 +1,6 @@
 // Daily Spending service worker: works offline and receives shared screenshots.
 // Nothing here talks to any server; shared files go into a local cache for the app to read.
-const VERSION = "v1";
+const VERSION = "v2";
 const APP = "app-" + VERSION;
 const INBOX = "share-inbox";
 const FILES = [
@@ -9,7 +9,7 @@ const FILES = [
   "./vendor/pdf.min.js", "./vendor/pdf.worker.min.js",
   "./vendor/tesseract.min.js", "./vendor/worker.min.js",
   "./vendor/tesseract-core-simd-lstm.wasm.js", "./vendor/tesseract-core-lstm.wasm.js",
-  "./vendor/eng.traineddata.gz"
+  "./vendor/eng.traineddata"
 ];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(APP).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
