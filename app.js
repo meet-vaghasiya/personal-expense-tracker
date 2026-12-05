@@ -2,40 +2,71 @@
 // No network calls: screenshots and PDFs are read here with bundled Tesseract and pdf.js.
 {
 'use strict';
-const APP_VERSION="5";
-const SOURCES=[["Google Pay","--s-gpay"],["Milk Basket","--s-mb"],["Cash","--s-cash"],["Card","--s-card"],["UPI","--s-upi"],["Bank transfer","--s-bank"],["Other","--s-oth"]];
-// Money out: "spend" is gone, "invest" comes back to you.
-const OUT_CATS=[["Groceries","spend"],["Food & eating out","spend"],["Transport","spend"],["Fuel","spend"],["Bills & utilities","spend"],["Mobile & internet","spend"],["Rent & home","spend"],["Shopping","spend"],["Health","spend"],["Education","spend"],["Entertainment","spend"],["Travel","spend"],["Personal care","spend"],["Gifts & donations","spend"],["Insurance","spend"],["Loan EMI","spend"],["Fees & charges","spend"],["Other","spend"],
- ["Mutual funds & SIP","invest"],["Stocks","invest"],["FD & RD","invest"],["PPF, NPS & EPF","invest"],["Gold","invest"],["Lent to someone","invest"]];
+const APP_VERSION="6";
+const SOURCES=[["Google Pay","--s-gpay"],["Milk Basket","--s-mb"],["UPI","--s-upi"],["Card","--s-card"],["Cash","--s-cash"],["Bank transfer","--s-bank"],["Auto-debit","--s-bank"],["Other","--s-oth"]];
+// Buckets: spend (gone), invest (comes back), emi and prepay (home loan), in (money in), transfer (between your own accounts, never counted)
+const BUCKETS={spend:"Spent",invest:"Invested",emi:"Loan EMI",prepay:"Loan prepayment",in:"Received",transfer:"Transfer"};
+// [category, bucket, need|want|"", group]
+const OUT_CATS=[
+ ["Groceries","spend","need","Food & drink"],["Milk & dairy","spend","need","Food & drink"],["Fruits & vegetables","spend","need","Food & drink"],
+ ["Snacks & cold drinks","spend","want","Food & drink"],["Eating out & delivery","spend","want","Food & drink"],
+ ["Rent & home","spend","need","Home & bills"],["Bills & utilities","spend","need","Home & bills"],["Mobile & internet","spend","need","Home & bills"],["Household supplies","spend","need","Home & bills"],
+ ["Fuel","spend","need","Getting around"],["Transport","spend","need","Getting around"],["Travel","spend","want","Getting around"],
+ ["Health & medicine","spend","need","Health & care"],["Insurance","spend","need","Health & care"],["Personal care","spend","need","Health & care"],["Education","spend","need","Health & care"],
+ ["Subscriptions","spend","want","Fun & lifestyle"],["Entertainment","spend","want","Fun & lifestyle"],["Shopping","spend","want","Fun & lifestyle"],["Gifts & donations","spend","want","Fun & lifestyle"],
+ ["Fees & charges","spend","need","Other"],["Other","spend","","Other"],
+ ["Investment","invest","","Investment"],["Lent to someone","invest","","Investment"],
+ ["Home loan EMI","emi","need","Loans"],["Other loan EMI","emi","need","Loans"],["Loan prepayment","prepay","","Loans"]];
 const IN_CATS=["Salary","Received from someone","Refund & cashback","Interest & dividends","Investment returned","Other income"];
-const KIND=Object.fromEntries(OUT_CATS);
-const OLD_CATS={"Bills & recharges":"Bills & utilities","Home":"Rent & home"};
-const kindOf=e=>e.type==="in"?"in":KIND[e.category]||"spend";
-const RULES=[[/milk ?bask|milkbask/i,"Groceries","Milk Basket"],
- [/\bsip\b|mutual ?funds?|\bmf\b|groww|kuvera|paytm money|indmoney|et money|nippon|mirae|parag parikh|bse star|\bcams\b|kfin|\bamc\b/i,"Mutual funds & SIP"],
- [/zerodha|upstox|angel ?one|\bdhan\b|5paisa|icici ?direct|hdfc ?sec|kotak ?sec|\bstocks?\b|\bshares?\b|demat|broking/i,"Stocks"],
- [/fixed deposit|recurring deposit|\bfd\b|\brd\b/i,"FD & RD"],
- [/\bppf\b|\bnps\b|\bepf\b|sukanya|pension/i,"PPF, NPS & EPF"],
- [/digital gold|safegold|augmont|sovereign gold|\bsgb\b|\bgold\b/i,"Gold"],
+const CAT=Object.fromEntries(OUT_CATS.map(c=>[c[0],{kind:c[1],need:c[2],group:c[3]}]));
+const KIND=Object.fromEntries(OUT_CATS.map(c=>[c[0],c[1]]));
+const OLD_CATS={"Bills & recharges":"Bills & utilities","Home":"Rent & home","Food & eating out":"Eating out & delivery","Health":"Health & medicine","Loan EMI":"Home loan EMI",
+ "Mutual funds & SIP":"Investment","Stocks":"Investment","FD & RD":"Investment","PPF, NPS & EPF":"Investment","Gold":"Investment"};
+const kindOf=e=>e.type==="transfer"?"transfer":e.type==="in"?"in":KIND[e.category]||"spend";
+const needOf=e=>e.need||(CAT[e.category]||{}).need||"";
+const RULES=[
+ [/claude|anthropic|chatgpt|openai|netflix|spotify|prime video|amazon prime|hotstar|jiocinema|youtube premium|google one|icloud|apple\.com|sonyliv|zee5|subscription/i,"Subscriptions"],
+ [/milk ?bask|milkbask/i,"Groceries","Milk Basket"],
+ [/pre-?pay|part[- ]?pay|principal (?:pre)?payment|foreclos/i,"Loan prepayment"],
+ [/home ?loan|housing (?:loan|fin)|\bhl ?emi\b|lic housing|pnb housing|hdfc ltd|bajaj housing/i,"Home loan EMI"],
+ [/\bemi\b|\bloan\b|bajaj finserv/i,"Other loan EMI"],
+ [/\bsip\b|mutual ?funds?|\bmf\b|groww|kuvera|paytm money|indmoney|et money|nippon|mirae|parag parikh|bse star|\bcams\b|kfin|\bamc\b|zerodha|upstox|angel ?one|\bdhan\b|5paisa|icici ?direct|hdfc ?sec|kotak ?sec|\bstocks?\b|\bshares?\b|demat|broking|fixed deposit|recurring deposit|\bfd\b|\brd\b|\bppf\b|\bnps\b|\bepf\b|sukanya|digital gold|safegold|augmont|sovereign gold|\bsgb\b|\bgold\b/i,"Investment"],
  [/\blent\b|\bloan to\b/i,"Lent to someone"],
- [/milk|dairy|amul|reliance (?:smart|fresh)|supermarket|star bazaar|more retail|bigbasket|blinkit|zepto|instamart|grocer|kirana|\bmart\b|dmart|vegetable|sabzi|\bfruits?\b/i,"Groceries"],
- [/swiggy|zomato|restaurant|\bcafe\b|hotel|\bfood\b|bakery|\btea\b|chai|pizza|domino|mcdonald|\bkfc\b/i,"Food & eating out"],
+ [/coca|\bcoke\b|pepsi|sprite|thums|fanta|cold drink|soft drink|\bsoda\b|ice ?cream|chips|namkeen|haldiram|kurkure|\blays\b|chocolate|cadbury/i,"Snacks & cold drinks"],
+ [/\bmilk\b|dairy|amul|curd|dahi|paneer|ghee|butter/i,"Milk & dairy"],
+ [/vegetable|sabzi|\bfruits?\b|fresh ?to ?home/i,"Fruits & vegetables"],
+ [/reliance (?:smart|fresh)|supermarket|star bazaar|more retail|bigbasket|blinkit|zepto|instamart|grocer|kirana|\bmart\b|dmart/i,"Groceries"],
+ [/swiggy|zomato|restaurant|\bcafe\b|hotel|\bfood\b|bakery|\btea\b|chai|pizza|domino|mcdonald|\bkfc\b|starbucks/i,"Eating out & delivery"],
  [/petrol|diesel|\bfuel\b|indian oil|iocl|bharat petroleum|bpcl|hpcl|\bcng\b/i,"Fuel"],
  [/\buber\b|\bola\b|rapido|\bmetro\b|irctc|railway|fastag|parking|\bauto\b|redbus|\bbus\b|\bcab\b/i,"Transport"],
  [/airtel|\bjio\b|\bvi\b|vodafone|bsnl|recharge|broadband|wifi|fibernet|\bdth\b|tata play/i,"Mobile & internet"],
  [/ugvcl|pgvcl|mgvcl|dgvcl|torrent|bescom|msedcl|tneb|electric|\bpower\b|\bgas\b|adani|\bwater\b|\bbill\b|municipal|property tax|maintenance/i,"Bills & utilities"],
  [/\brent\b|nobroker|society/i,"Rent & home"],
  [/insurance|\blic\b|policybazaar|acko|star health|hdfc ergo/i,"Insurance"],
- [/\bemi\b|\bloan\b|bajaj finserv/i,"Loan EMI"],
  [/amazon|flipkart|myntra|meesho|ajio|nykaa|croma|reliance digital|decathlon/i,"Shopping"],
- [/pharma|medical|chemist|apollo|hospital|clinic|\b1mg\b|netmeds|doctor|\blab\b|diagnostic/i,"Health"],
+ [/pharma|medical|chemist|apollo|hospital|clinic|\b1mg\b|netmeds|doctor|\blab\b|diagnostic/i,"Health & medicine"],
  [/school|college|tuition|course|udemy|coursera|\bbooks?\b/i,"Education"],
- [/netflix|hotstar|prime video|spotify|youtube|bookmyshow|\bpvr\b|inox|movie/i,"Entertainment"],
+ [/youtube|bookmyshow|\bpvr\b|inox|movie|game/i,"Entertainment"],
  [/makemytrip|goibibo|airline|indigo|air india|vistara|akasa|spicejet|\boyo\b|airbnb|flight/i,"Travel"],
  [/salon|parlour|barber|\bspa\b|urban company/i,"Personal care"],
+ [/detergent|surf excel|\bvim\b|harpic|lizol|tissue|cleaner|dishwash/i,"Household supplies"],
  [/donation|temple|charity|\bgift\b/i,"Gifts & donations"],
  [/\bfee\b|charges?\b|penalty/i,"Fees & charges"]];
+// item names on a Milkbasket order
+const ITEM_RULES=[[/coca|\bcoke\b|pepsi|sprite|thums|fanta|limca|cold drink|soft drink|\bsoda\b|juice|frooti|maaza|ice ?cream|chips|namkeen|bhujia|kurkure|\blays\b|chocolate|cadbury|biscuit|cookie|\bcake\b|noodles|maggi/i,"Snacks & cold drinks"],
+ [/\bmilk\b|curd|dahi|paneer|ghee|butter|cheese|yogh?urt|lassi|chaas|buttermilk|cream/i,"Milk & dairy"],
+ [/banana|apple|orange|mango|grapes|papaya|onion|potato|tomato|carrot|cucumber|lemon|ginger|garlic|chilli|coriander|spinach|palak|vegetable|fruit|capsicum|cabbage|cauliflower/i,"Fruits & vegetables"],
+ [/detergent|surf|\bvim\b|harpic|lizol|tissue|cleaner|dishwash|garbage bag|foil/i,"Household supplies"],
+ [/shampoo|soap|toothpaste|colgate|face ?wash|lotion|deo/i,"Personal care"]];
 const IN_RULES=[[/salary|payroll|stipend|wages/i,"Salary"],[/refund|cashback|cash back|reversal|reversed/i,"Refund & cashback"],[/interest|dividend/i,"Interest & dividends"],[/redemption|redeemed|maturity|zerodha|groww|upstox/i,"Investment returned"]];
+// Your accounts. Names are yours to change in the Accounts tab.
+const DEFAULT_ACCOUNTS=[{id:"kotak",name:"Kotak",kind:"bank"},{id:"hdfc",name:"HDFC",kind:"bank"},{id:"bob",name:"Bank of Baroda",kind:"bank"},{id:"cash",name:"Cash",kind:"cash"},{id:"mbw",name:"Milkbasket wallet",kind:"wallet"}];
+const BANK_ALIASES=[["kotak",/kotak/i],["hdfc",/\bhdfc\b/i],["bob",/bank of baroda|\bbaroda\b|\bbarb0|\bbob\b/i],["pnb",/punjab national|\bpnb\b/i],["sbi",/state bank|\bsbi\b/i],["icici",/icici/i],["axis",/axis bank/i],["idfc",/idfc/i],["yes",/yes bank/i]];
+// which of your accounts a statement, receipt or SMS is from: the bank named first in the text
+const bankIn=t=>{let best=null;for(const [id,re] of BANK_ALIASES){const m=re.exec(t||"");if(m&&(!best||m.index<best.i))best={id,i:m.index}}return best?best.id:""};
+// money moving between your own accounts: paying your credit card bill, or sending to yourself
+const CARD_PAY=/credit ?card|\bcc\b[^a-z]{0,3}(?:payment|pay|bill|autopay)|card ?(?:bill ?)?payment|cred ?club|\bcred\b|payment received.{0,20}thank|thank you for (?:your )?payment/i;
+const SELF_PAY=/\bself\b|own a\/?c|own account|to self|sweep|\bmy account\b/i;
 const MON={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -65,6 +96,7 @@ const dateIn=l=>findDate(l)||shortDate(l);
 const AMT=/(?:₹|rs\.?|inr)\s*([\d,]+(?:\.\d{1,2})?)/i;
 const num=s=>parseFloat(String(s).replace(/,/g,""));
 function classify(text,src,type,fallback){
+ if(type==="transfer")return{cat:"Transfer",src};
  if(type==="in"){for(const r of IN_RULES)if(r[0].test(text)||(fallback&&r[0].test(fallback)))return{cat:r[1],src};return{cat:"Received from someone",src}}
  for(const r of RULES)if(r[0].test(text))return{cat:r[1],src:r[2]||src};
  if(fallback)return classify(fallback,src,type);
@@ -81,11 +113,11 @@ function parseStatement(text){
   const ref=(chunk.match(/upi transaction id:?\s*(\d{6,})/i)||[])[1]||"";
   const rec=chunk.match(/received from\s+(.+?)(?=\s+(?:upi|transaction|credited|paid by|₹|rs\.?\s|inr)|$)/i);
   if(rec||/refund|cashback/i.test(chunk)){const payee=(rec?rec[1]:(chunk.match(/refund|cashback/i)||["Refund"])[0]).trim().slice(0,60),c=classify(payee+" "+chunk,"Google Pay","in");
-   out.push({type:"in",date:h.d,amount:num(am[1]),payee,source:"Google Pay",category:c.cat,ref});return}
+   out.push({type:"in",date:h.d,amount:num(am[1]),payee,source:"Google Pay",category:c.cat,ref,account:bankIn((chunk.match(/(?:paid to|credited to)\s+(.{0,60})/i)||[])[1]||""),raw:chunk});return}
   const pm=chunk.match(/(?:paid to|sent to|money sent to|paid)\s+(.+?)(?=\s+(?:upi|transaction|paid by|from|₹|rs\.?\s|inr)|$)/i);
   if(!pm)return;
   const payee=pm[1].trim().slice(0,60),c=classify(payee,"Google Pay","out");
-  out.push({type:"out",date:h.d,amount:num(am[1]),payee,source:c.src,category:c.cat,ref})});
+  out.push({type:"out",date:h.d,amount:num(am[1]),payee,source:c.src,category:c.cat,ref,account:bankIn((chunk.match(/paid by\s+(.{0,60})/i)||[])[1]||""),raw:chunk})});
  return out}
 // ---------- bank SMS
 function parseTexts(text,src){
@@ -98,7 +130,7 @@ function parseTexts(text,src){
    :p.match(/(?:\bfrom\b|\bby\b|vpa)\s*:?\s*([A-Za-z0-9@._&' -]{2,50}?)(?=\s+(?:on|ref|upi|via|avl|avbl|to|not you|if not)\b|[.;]|$)/i);
   const payee=pm?pm[1].replace(/^vpa\s+/i,"").replace(/^(?:neft|imps|rtgs|upi)\s+(?:from|by)\s+/i,"").trim():"",c=classify(payee+" "+p,/\b(neft|imps|rtgs)\b/i.test(p)?"Bank transfer":src,type);
   const ref=(p.match(/(?:upi ref(?:erence)?(?: no)?|ref(?: no)?|rrn|txn(?: id)?)[:.\s#-]*(\d{6,})/i)||[])[1]||"";
-  out.push({type,date:findDate(p)||today(),amount:num(am[1]),payee:payee||p.slice(0,40),source:c.src,category:c.cat,ref})}
+  out.push({type,date:findDate(p)||today(),amount:num(am[1]),payee:payee||p.slice(0,40),source:c.src,category:c.cat,ref,account:bankIn(p),raw:p})}
  return out}
 // ---------- CSV: date, amount, source, category, note, [type]
 function splitCsv(line){const r=[];let cur="",q=false;for(const ch of line){if(ch=='"')q=!q;else if(ch==","&&!q){r.push(cur);cur=""}else cur+=ch}r.push(cur);return r.map(s=>s.trim())}
@@ -161,7 +193,23 @@ function parseOrder(lines,flat){
  const dl=lines.find(l=>/deliver/i.test(l)&&dateIn(l)),date=(dl&&dateIn(dl))||lines.map(dateIn).find(Boolean)||null;
  const oid=(flat.match(/order (?:id|no\.?|number|#)\s*:?\s*#?\s*([A-Z0-9-]{5,})/i)||[])[1];
  const type=/refund|cancelled/i.test(flat)&&!/total/i.test(flat)?"in":"out",c=classify(payee,src,type,flat);
- return[{type,date,amount:am.v,payee,source:src,category:src==="Milk Basket"?"Groceries":c.cat,ref:oid?"o:"+oid:""}]}
+ const base={type,date,payee,source:src,account:bankIn(lines.filter(l=>/paid (?:from|via|using|by)|debited/i.test(l)).join(" ")),ref:oid?"o:"+oid:""};
+ // split a grocery order by what was in it: milk, snacks and cold drinks, vegetables...
+ const its=type==="out"?orderItems(lines,itl):[];
+ if(its.length){const g={};for(const x of its){const k=(ITEM_RULES.find(r=>r[0].test(x.name))||[0,"Groceries"])[1];(g[k]=g[k]||{v:0,n:[]}).v+=x.v;g[k].n.push(x.name)}
+  const keys=Object.keys(g),tot=its.reduce((a,x)=>a+x.v,0);
+  if(keys.length===1)return[{...base,amount:am.v,category:keys[0],payee:payee+": "+short(g[keys[0]].n)}];
+  let left=am.v;return keys.map((k,i)=>{const v=i===keys.length-1?Math.round(left*100)/100:Math.round(am.v*g[k].v/tot*100)/100;left-=v;
+   return{...base,amount:v,category:k,payee:payee+": "+short(g[k].n),ref:base.ref?base.ref+"#"+k:""}})}
+ return[{...base,amount:am.v,category:src==="Milk Basket"?"Groceries":c.cat}]}
+const short=n=>{const s=n.map(x=>x.replace(/\s+\d+(?:\.\d+)?\s*(?:ml|l|ltr|g|gm|kg|pcs?|pack)\b.*$/i,"").trim()).join(", ");return s.length>60?s.slice(0,57)+"…":s};
+function orderItems(lines,itl){const end=itl?lines.indexOf(itl):lines.findIndex(l=>/\btotal\b/i.test(l));const out=[];
+ for(let i=0;i<(end<0?lines.length:end);i++){const l=lines[i];
+  if(/total|fee|discount|saving|deliver|order|wallet|paid|mrp|\btax|\btip\b|packag|handling|gst|coupon|refund|summary|details/i.test(l)||dateIn(l))continue;
+  const a=amountsIn(l).pop();if(!a)continue;
+  const name=l.replace(/(?:₹|rs\.?|inr)?\s*[\d,]+(?:\.\d{1,2})?\s*$/i,"").replace(/\s+(?:x|qty:?)\s*\d+\s*$/i,"").replace(/\s+\d+\s*$/,"").trim();
+  if(letters(name)>=4)out.push({name,v:a.v})}
+ return out}
 const STRONG=/transaction id|reference no|ref(?:erence)?\.? ?(?:no|number|id)|approval|\butr\b|upi ref|consumer (?:no|number)/i;
 const WEAK=/paid to|sent to|received from|biller|payment successful|paid successfully|\bcompleted\b|payment to/i;
 function parseReceipt(lines,flat){
@@ -174,7 +222,8 @@ function parseReceipt(lines,flat){
  const date=lines.map(dateIn).find(Boolean)||null;
  const ref=[/upi transaction id\s*:?\s*(\d{10,})/i,/(?:utr|upi ref(?:erence)?)(?: no\.?)?\s*:?\s*(\d{10,})/i,/transaction id\s*:?\s*([A-Z0-9]{8,})/i,/reference no\.?\s*:?\s*([A-Z0-9]{8,})/i].map(r=>(flat.match(r)||[])[1]).find(Boolean)||"";
  const src=/phonepe|paytm/i.test(flat)&&!/google/i.test(flat)?"Other":"Google Pay",c=classify(payee,src,type,flat);
- return[{type,date,amount:am.v,payee:payee||"Payment",source:c.src,category:c.cat,ref}]}
+ const acct=bankIn(lines.filter(l=>(/[•·*x]{2,}\s*\d{4}|\bbank\b|debited from|paid from|credited to/i.test(l))&&!lab.test(l)&&!/^(?:paid to|sent to|to)\b/i.test(l)).join(" "));
+ return[{type,date,amount:am.v,payee:payee||"Payment",source:c.src,category:c.cat,ref,account:acct,raw:flat}]}
 const AMT2=/(?:₹|rs\.?|inr|%|¥|=)\s*([\d,]+(?:\.\d{1,2})?)/i;
 function parseList(lines){
  // A date line belongs to the payment just above it if that payment has no date yet (Google Pay rows),
@@ -244,6 +293,7 @@ function readNarration(n,type){
  if(/\bUPI\b/i.test(t)){src="UPI"; // a bank statement shows the other side's UPI ID, not which app you paid with
   m=t.match(/^UPI-([^-]{2,40})-/i)||t.match(/UPI\/(?:DR|CR)\/\d+\/([^\/]{2,40})\//i)||t.match(/UPI[\/-](?:(?:P2M|P2A|DR|CR)[\/-])?(?:\d{6,}[\/-])?([A-Za-z][A-Za-z .&']{1,40})(?=[\/-]|$)/i);
   payee=m?m[1]:"";if(!payee||/^(payment|upi|pay|sent|paid|collect)/i.test(payee))payee=vpa?vpa.split("@")[0].replace(/[._\-]+/g," ").replace(/\d{4,}/g,"").trim():""}
+ else if(type==="out"&&CARD_PAY.test(t)){payee="Credit card bill";cat="Other"}
  else if(/\bATM\b|cash wdl|cash withdrawal|\bNWD\b|\bATW\b/i.test(t)){src="Cash";payee="Cash withdrawal (ATM)";cat=type==="in"?null:"Other"}
  else if(/\bPOS\b|\bECOM\b|\bVPS\b|debit card|\bcard\b/i.test(t)){src="Card";m=t.match(/(?:POS|ECOM|VPS|CARD)[\s\/\-:]*(?:[0-9X*]{6,}[\s\/\-]*)?(?:[A-Z]{0,3}\d+[\s\/\-]*)?([A-Za-z][A-Za-z .&']{2,40})/i);payee=m?m[1]:""}
  else if(m=t.match(/(?:NEFT|IMPS|RTGS|NACH|ACH|ECS)[\s\/\-:]*(?:(?:DR|CR|D|C)\b[\s\/\-]*)?(?:[A-Z]{0,4}\d[A-Z0-9]*[\s\/\-]*)*([A-Za-z][A-Za-z .&']{2,40})/i)){payee=m[1]}
@@ -251,7 +301,7 @@ function readNarration(n,type){
  if(type==="in"&&/\bint(?:\.|erest)?\s*(?:pd|paid|cr|credit)|interest/i.test(t)){cat="Interest & dividends";payee=payee||"Interest"}
  payee=titleCase((payee||t.slice(0,40)).replace(/[\/\-_]+/g," ").replace(/\s{2,}/g," ").trim()).slice(0,60);
  const c=classify(payee+" "+vpa,src,type,t);
- return{payee,source:c.src,category:cat||c.cat,ref}}
+ return{payee,source:/\b(?:NACH|ACH|ECS|SI)\b|auto ?debit|standing instruction/i.test(t)&&c.src==="Bank transfer"?"Auto-debit":c.src,category:cat||c.cat,ref,raw:t}}
 function parseBank(pages){
  const lines=pdfLines(pages),out=[];let cols=null,prevBal=null,cur=null;
  const findCol=(ws,re)=>{const w=ws.find(w=>re.test(w.s));return w?(w.x+w.r)/2:null};
@@ -261,140 +311,372 @@ function parseBank(pages){
   else if(r.amts.length){amt=r.amts[0].v;type=r.amts[0].t||(prevBal!=null&&bal!=null?(bal<prevBal?"out":"in"):/\b(cr|credit|by)\b|\/CR\//i.test(r.text)?"in":"out")}
   if(bal!=null)prevBal=bal;
   if(!(amt>0)||!type||/opening balance|closing balance|brought forward|carried forward|^total/i.test(r.text))return;
-  const n=readNarration(r.text,type);out.push({type,date:r.date,amount:amt,...n})};
+  const n=readNarration(r.text,type);out.push({type,date:r.date,amount:amt,...n,bal:bal??null})};
  for(const ws of lines){const joined=ws.map(w=>w.s).join(" ");
-  if(!cols&&/withdrawal|debit|\bdr\b/i.test(joined)&&/deposit|credit|\bcr\b/i.test(joined)&&/balance/i.test(joined)){
+  if(!cols&&/withdrawal|debit|\bdr\b/i.test(joined)&&/deposit|credit|\bcr\b/i.test(joined)&&(/balance/i.test(joined)||/\bdate\b/i.test(joined)&&/description|narration|particulars|details/i.test(joined))){
    cols={dr:findCol(ws,/withdrawal|debit|^dr\.?$/i),cr:findCol(ws,/deposit|credit|^cr\.?$/i),bal:findCol(ws,/balance/i)};continue}
   const first=ws[0].s,j3=ws.slice(0,3).map(w=>w.s).join(" "),d=DATE_TOK.test(first)?findDate(first):/^\d{1,2} [A-Za-z]{3,9},? \d{2,4}\b/.test(j3)?findDate(j3):null;
   const money=ws.filter(w=>MONEY_TOK.test(w.s)),words=ws.filter(w=>!MONEY_TOK.test(w.s)&&!DATE_TOK.test(w.s));
   if(d){flush();cur={date:d,text:"",dr:null,cr:null,bal:null,amts:[]};
    words.forEach(w=>{if(!/^\d{1,2}$|^[A-Za-z]{3}$|^\d{4}$/.test(w.s)||cur.text)cur.text+=" "+w.s});
    const vals=money.map(w=>({v:num(w.s.replace(/\s?(cr|dr)$/i,"")),t:/cr$/i.test(w.s)?"in":/dr$/i.test(w.s)?"out":null,c:(w.x+w.r)/2}));
-   if(cols&&cols.bal!=null&&vals.length){for(const v of vals){const opts=[["dr",cols.dr],["cr",cols.cr],["bal",cols.bal]].filter(o=>o[1]!=null).sort((a,b)=>Math.abs(a[1]-v.c)-Math.abs(b[1]-v.c));cur[opts[0][0]]=v.v}}
+   if(cols&&(cols.bal!=null||cols.dr!=null&&cols.cr!=null)&&vals.length){for(const v of vals){const opts=[["dr",cols.dr],["cr",cols.cr],["bal",cols.bal]].filter(o=>o[1]!=null).sort((a,b)=>Math.abs(a[1]-v.c)-Math.abs(b[1]-v.c));cur[opts[0][0]]=v.v}}
    else if(vals.length){cur.bal=vals.length>1?vals[vals.length-1].v:null;cur.amts=vals.length>1?vals.slice(0,-1):vals}
    cur.text=cur.text.replace(/\s+\d{6,}\s*$/,"").trim()}
   else if(cur&&!money.length&&words.length&&!/page \d|statement|balance|^date\b/i.test(joined))cur.text+=" "+words.map(w=>w.s).join(" ")}
  flush();
+ // what the statement itself says: whose account, the dates it covers, and the balance before and after
+ const head=lines.slice(0,25).map(ws=>ws.map(w=>w.s).join(" ")).join(" ");
+ const all=lines.map(ws=>ws.map(w=>w.s).join(" ")).join("\n");
+ const card=/credit card/i.test(head)&&/(?:total|minimum) (?:amount )?due|payment due/i.test(all);
+ const meta={bank:bankIn(head),card,from:null,to:null,open:null,close:null,breaks:[]};
+ if(out.length){const ds=out.map(e=>e.date).sort();meta.from=ds[0];meta.to=ds[ds.length-1]}
+ const pm=all.match(/(?:period|from)\s*:?\s*(\d{1,2}[-\/. ][A-Za-z0-9]{2,9}[-\/. ,]{1,2}\d{2,4})\s*(?:to|-|–)\s*(\d{1,2}[-\/. ][A-Za-z0-9]{2,9}[-\/. ,]{1,2}\d{2,4})/i);
+ if(pm){const a=findDate(pm[1]),b=findDate(pm[2]);if(a&&b&&a<=b){meta.from=a;meta.to=b}}
+ const withBal=out.filter(e=>e.bal!=null);
+ if(withBal.length){const f=withBal[0];meta.open=Math.round((f.bal+(f.type==="out"?f.amount:-f.amount))*100)/100;meta.close=withBal[withBal.length-1].bal;
+  // each row's balance should be the one before plus or minus its amount; a jump means a row I didn't read
+  for(let i=1;i<withBal.length;i++){const a=withBal[i-1],b=withBal[i],exp=a.bal+(b.type==="out"?-b.amount:b.amount);if(Math.abs(exp-b.bal)>0.009)meta.breaks.push({date:b.date,gap:Math.round((b.bal-exp)*100)/100})}}
+ const om=all.match(/opening balance[^\d\n]{0,20}([\d,]+\.\d{2})/i);if(om&&meta.open==null)meta.open=num(om[1]);
+ const cm=all.match(/closing balance[^\d\n]{0,20}([\d,]+\.\d{2})/i);if(cm&&meta.close==null)meta.close=num(cm[1]);
+ // a card statement says what you owed before and what you owe now
+ if(card){const pb=all.match(/(?:previous|opening|last statement)(?: statement)? (?:balance|dues?)[^\d\n]{0,20}([\d,]+\.\d{2})/i),td=all.match(/total (?:amount )?(?:due|outstanding)[^\d\n]{0,20}([\d,]+\.\d{2})/i);
+  if(pb&&td){meta.open=num(pb[1]);meta.close=num(td[1])}}
+ out.meta=meta;
  return out}
 const isGpayStatement=t=>/google pay/i.test(t)&&/upi transaction id/i.test(t);
 // ---------- state & storage (this phone only)
-let items=[],pending=null,lastDeleted=null,undoTimer=null;
-const LS="spend.v2",LS_OLD="spend.v1";
-const keyOf=e=>e.ref?"r:"+e.ref:"k:"+(e.type||"out")+"|"+e.date+"|"+e.amount+"|"+(e.payee||"").toLowerCase();
+// One record: {v:3, items, accounts, tags, statements}. Earlier versions' copies are left untouched.
+let items=[],accounts=[],tags=[],statements=[],pending=null,lastDeleted=null,undoTimer=null;
+const LS="spend.v3",LS_V2="spend.v2",LS_V1="spend.v1";
+const DEFAULT_TAGS=["Need","Want","Family","Work","One-off"];
+const acc=id=>accounts.find(a=>a.id===id);
+const accName=id=>id?(acc(id)||{name:"Removed account"}).name:"Not set";
+const cards=()=>accounts.filter(a=>a.kind==="card");
+// a bank found in a file -> one of your accounts
+function acctFor(bankId){if(!bankId)return"";if(acc(bankId))return bankId;const al=BANK_ALIASES.find(b=>b[0]===bankId);const a=al&&accounts.find(a=>al[1].test(a.name));return a?a.id:""}
+const keyOf=e=>e.ref?"r:"+e.ref:"k:"+e.type+"|"+e.date+"|"+e.amount+"|"+(e.account||"")+"|"+(e.payee||"").toLowerCase();
 function setItems(list){items=list.slice().sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:(b.ts||0)-(a.ts||0));render()}
-function save(){try{localStorage.setItem(LS,JSON.stringify({v:2,items}))}catch(e){$("store").textContent="This phone's storage is full, so the last change was not saved."}}
-function load(){
- try{const j=JSON.parse(localStorage.getItem(LS)||"null");if(j){const l=Array.isArray(j)?j:j.items;if(Array.isArray(l))return l.filter(valid).map(norm)}}catch(e){}
- // first run of version 3: bring over everything saved by the earlier version (that copy is left untouched)
- try{const l=JSON.parse(localStorage.getItem(LS_OLD)||"[]");if(Array.isArray(l)&&l.length){const m=l.filter(valid).map(norm);items=m;save();return m}}catch(e){}
- return[]}
+// The phone's own database (IndexedDB) holds everything. localStorage only holds a fallback copy if the database can't open.
+const DB_NAME="daily-spending",STORE="kv",MIG_KEY="spend.migrated";
+let idb=null,useLS=false,saving=Promise.resolve(),storeMsg="";
+function openDb(){return new Promise((ok,no)=>{if(!window.indexedDB)return no(new Error("no indexedDB"));const r=indexedDB.open(DB_NAME,1);
+ r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains(STORE))r.result.createObjectStore(STORE)};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);r.onblocked=()=>no(new Error("blocked"))})}
+const idbGet=k=>new Promise((ok,no)=>{const q=idb.transaction(STORE,"readonly").objectStore(STORE).get(k);q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)});
+const idbPut=(k,v)=>new Promise((ok,no)=>{const tx=idb.transaction(STORE,"readwrite");tx.objectStore(STORE).put(v,k);tx.oncomplete=()=>ok();tx.onerror=tx.onabort=()=>no(tx.error||new Error("aborted"))});
+const idbDel=k=>new Promise((ok,no)=>{const tx=idb.transaction(STORE,"readwrite");tx.objectStore(STORE).delete(k);tx.oncomplete=()=>ok();tx.onerror=tx.onabort=()=>no(tx.error)});
+const snapshot=()=>({v:3,items,accounts,tags,statements,saved:Date.now()});
+function save(){const snap=snapshot();
+ saving=saving.then(()=>useLS?localStorage.setItem(LS,JSON.stringify(snap)):idbPut("state",snap)).catch(e=>{toast("This phone couldn't save the last change. Save a backup from Accounts.")});return saving}
+async function kvGet(k){if(useLS){try{return JSON.parse(localStorage.getItem("spend."+k)||"null")}catch(e){return null}}return idbGet(k)}
+async function kvPut(k,v){if(useLS){localStorage.setItem("spend."+k,JSON.stringify(v));return}return idbPut(k,v)}
+async function kvDel(k){if(useLS){localStorage.removeItem("spend."+k);return}return idbDel(k)}
 const valid=e=>e&&typeof e.date==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(e.date)&&+e.amount>0;
-function norm(e){const type=e.type==="in"?"in":"out";let cat=OLD_CATS[e.category]||e.category;
- if(type==="in"?!IN_CATS.includes(cat):!KIND[cat])cat=type==="in"?"Other income":"Other";
- return{id:String(e.id||Math.random().toString(36).slice(2)),ts:+e.ts||0,type,date:e.date,amount:Math.round(+e.amount*100)/100,payee:String(e.payee||"").slice(0,80),source:SOURCES.some(s=>s[0]===e.source)?e.source:"Other",category:cat,ref:String(e.ref||"")}}
-function addEntries(list){const seen=new Set(items.map(keyOf));let added=0;const now=Date.now();
+function norm(e){
+ let type=e.type==="in"?"in":e.type==="transfer"?"transfer":"out",cat=OLD_CATS[e.category]||e.category,account=e.account||"",to=e.to||"";
+ // version 5 and earlier: an ATM withdrawal moves money to your cash, it isn't spending
+ if(type==="out"&&/^cash withdrawal/i.test(e.payee||"")){type="transfer";to="cash";cat="Transfer"}
+ if(type==="transfer")cat=cat==="Credit card bill"?cat:"Transfer";
+ else if(type==="in"?!IN_CATS.includes(cat):!KIND[cat])cat=type==="in"?"Other income":"Other";
+ if(!account&&e.source==="Cash"&&type==="out")account="cash";
+ let tg=Array.isArray(e.tags)?e.tags.filter(t=>typeof t==="string").slice(0,6):null;
+ if(!tg){tg=[];const n=type==="out"&&(CAT[cat]||{}).need;if(n)tg.push(n==="need"?"Need":"Want")}
+ return{id:String(e.id||Math.random().toString(36).slice(2)),ts:+e.ts||0,type,date:e.date,amount:Math.round(+e.amount*100)/100,payee:String(e.payee||"").slice(0,80),
+  source:SOURCES.some(s=>s[0]===e.source)?e.source:"Other",account:String(account),to:type==="transfer"?String(to):"",category:cat,tags:tg,ref:String(e.ref||"")}}
+function useState(j){accounts=Array.isArray(j.accounts)&&j.accounts.length?j.accounts:DEFAULT_ACCOUNTS.map(a=>({...a}));tags=Array.isArray(j.tags)?j.tags:DEFAULT_TAGS.slice();statements=Array.isArray(j.statements)?j.statements:[];return(j.items||[]).filter(valid).map(norm)}
+function oldItems(){let old=[];try{const v2=JSON.parse(localStorage.getItem(LS_V2)||"null");if(v2)old=Array.isArray(v2)?v2:v2.items||[]}catch(e){}
+ if(!old.length)try{const v1=JSON.parse(localStorage.getItem(LS_V1)||"[]");if(Array.isArray(v1))old=v1}catch(e){}return old}
+async function load(){
+ try{idb=await openDb()}catch(e){useLS=true}
+ if(!useLS){let j=null;try{j=await idbGet("state")}catch(e){}
+  if(j&&Array.isArray(j.items))return useState(j);
+  // first run on this version: copy what the earlier versions kept in localStorage into the database, read it back, and only then use it.
+  // The old copy stays where it was, untouched, so nothing can be lost.
+  let fb=null;try{fb=JSON.parse(localStorage.getItem(LS)||"null")}catch(e){}
+  const l=fb&&Array.isArray(fb.items)?useState(fb):(useState({}),oldItems().filter(valid).map(norm));
+  items=l;const snap=snapshot();
+  try{await idbPut("state",snap);const back=await idbGet("state");
+   if(!back||!Array.isArray(back.items)||back.items.length!==l.length)throw new Error("read-back mismatch");
+   try{localStorage.setItem(MIG_KEY,JSON.stringify({at:Date.now(),count:l.length}))}catch(e){}
+   if(l.length)storeMsg=`Moved your ${l.length} entries into the phone's database. The old copy is still kept too.`;return l}
+  catch(e){useLS=true;storeMsg="The phone's database didn't take the move, so your entries stay where they were."}}
+ let j=null;try{j=JSON.parse(localStorage.getItem(LS)||"null")}catch(e){}
+ if(j&&Array.isArray(j.items))return useState(j);
+ const m=(useState({}),oldItems().filter(valid).map(norm));items=m;save();return m}
+
+// ---------- turning what a file says into entries: your accounts, transfers, card bills
+function finalize(list,ctx){ctx=ctx||{};
+ return list.map(e0=>{const e={...e0};const raw=(e.raw||"")+" "+(e.payee||"");
+  e.account=acctFor(e.account)||ctx.account||"";e.tags=e.tags||null;
+  if(e.source==="Milk Basket"&&/^o:/.test(e.ref||""))e.account=e.account||"mbw";
+  const onCard=(acc(e.account)||{}).kind==="card";if(onCard&&e.type==="out"&&/Bank transfer|Other/.test(e.source))e.source="Card";
+  if(e.type==="out"&&!onCard&&/\bATM\b|cash wdl|cash withdrawal|\bNWD\b|\bATW\b/i.test(raw)){e.type="transfer";e.to="cash";e.category="Transfer";e.payee="Cash withdrawal (ATM)"}
+  else if(e.type==="out"&&!onCard&&CARD_PAY.test(raw)){e.type="transfer";e.to=cards().length===1?cards()[0].id:"";e.category="Credit card bill";e.payee=e.payee||"Credit card bill"}
+  else if(e.type==="in"&&onCard&&/payment|thank you|autopay|neft|imps|upi/i.test(raw)&&!/refund|reversal|cashback/i.test(raw)){e.type="transfer";e.to=e.account;e.account="";e.category="Credit card bill"}
+  else if(e.type==="out"&&!onCard&&isMb(raw)&&!/^o:/.test(e.ref||"")&&e.source!=="Milk Basket"){e.type="transfer";e.to="mbw";e.category="Transfer";e.payee="Milkbasket wallet top-up"}
+  else if(e.type==="out"&&isMb(raw)&&e.source==="Milk Basket"&&!/^o:/.test(e.ref||"")&&ctx.bank){e.type="transfer";e.to="mbw";e.category="Transfer";e.payee="Milkbasket wallet top-up"}
+  else if(SELF_PAY.test(raw)&&e.type!=="transfer"){const out=e.type==="out";e.type="transfer";e.category="Transfer";if(out)e.to="";else{e.to=e.account;e.account=""}}
+  return e})}
+// one side of a move between your own accounts: an out from A and an in to B, same amount, within 2 days
+const loose=e=>e.type==="transfer"||(e.type==="out"?(e.category==="Other"&&/UPI|Bank transfer|Auto-debit/.test(e.source)):(e.category==="Received from someone"||e.category==="Other income"));
+const days=(a,b)=>Math.abs((new Date(a)-new Date(b))/864e5);
+const sideFrom=e=>e.type==="transfer"||e.type==="out"?e.account||"":"";
+const sideTo=e=>e.type==="transfer"?e.to||"":e.type==="in"?e.account||"":"";
+const fits=(p,q)=>!p||!q||p===q;
+const nearest=(l,d)=>l.sort((a,b)=>days(a.date,d)-days(b.date,d))[0];
+// a move between your own accounts seen from both ends: same amount, within 3 days (card payments take a day or two to post),
+// one end says where it left and the other where it arrived, and neither says something different
+function canPair(a,b){if(!loose(a)||!loose(b)||Math.abs(a.amount-b.amount)>0.005||days(a.date,b.date)>3)return false;
+ const fa=sideFrom(a),ta=sideTo(a),fb=sideFrom(b),tb=sideTo(b),from=fa||fb,to=ta||tb;
+ if(!(fa||ta)||!(fb||tb)||!fits(fa,fb)||!fits(ta,tb)||!from||!to||from===to)return false;
+ if(a.type!=="transfer"&&b.type!=="transfer"&&a.type===b.type)return false;
+ return!(fa&&ta&&fb&&tb)}
+// a transfer already in the app that says everything this one says
+const sameTransfer=(x,e)=>x.type==="transfer"&&e.type==="transfer"&&Math.abs(x.amount-e.amount)<0.01&&days(x.date,e.date)<=3&&(!e.account||x.account===e.account)&&(!e.to||x.to===e.to);
+const halfOf=(x,e)=>x.type==="transfer"&&x.account&&x.to&&e.type!=="transfer"&&loose(e)&&Math.abs(x.amount-e.amount)<0.01&&days(x.date,e.date)<=3&&(e.type==="out"?e.account===x.account:e.account===x.to);
+const merged=(a,b)=>{const from=sideFrom(a)||sideFrom(b),to=sideTo(a)||sideTo(b),cat=a.category==="Credit card bill"||b.category==="Credit card bill"||(acc(to)||{}).kind==="card"?"Credit card bill":"Transfer";
+ return{...a,type:"transfer",account:from,to,category:cat,payee:cat==="Credit card bill"?"Credit card bill":`${accName(from)} to ${accName(to)}`,date:a.date<b.date?a.date:b.date}};
+
+function addEntries(list){const seen=new Set(items.map(keyOf));let added=0,paired=0;const now=Date.now();
  for(const e of list){if(!valid(e))continue;const k=keyOf(e);
   // the same UPI payment from a bank statement and from Google Pay: keep one, and mark it Google Pay
-  if(seen.has(k)){if(e.ref&&e.source==="Google Pay"){const x=items.find(x=>x.ref===e.ref);if(x&&x.source==="UPI")x.source="Google Pay"}continue}seen.add(k);items.push(norm({...e,id:now.toString(36)+Math.random().toString(36).slice(2,7),ts:now+added}));added++}
- setItems(items);save();return{added,skipped:list.length-added}}
+  if(seen.has(k)){if(e.ref&&e.source==="Google Pay"){const x=items.find(x=>x.ref===e.ref);if(x&&x.source==="UPI")x.source="Google Pay"}continue}
+  const ne=norm({...e,id:now.toString(36)+Math.random().toString(36).slice(2,7),ts:now+added});
+  const mate=e.pairWith&&items.find(x=>x.id===e.pairWith);
+  if(mate){Object.assign(mate,norm({...merged(mate,ne),id:mate.id,ts:mate.ts,tags:[]}));if(ne.ref&&!mate.ref)mate.ref=ne.ref;paired++;seen.add(k);continue}
+  seen.add(k);items.push(ne);added++}
+ setItems(items);save();return{added,paired,skipped:list.length-added-paired}}
 function updateEntry(id,patch){items=items.map(x=>x.id===id?norm({...x,...patch,id:x.id,ts:x.ts}):x);setItems(items);save()}
 function removeEntry(id){const e=items.find(x=>x.id===id);if(!e)return;items=items.filter(x=>x.id!==id);setItems(items);save();lastDeleted=e;
- $("toastMsg").textContent=`Deleted ${e.payee||e.category} ${rupee2(e.amount)}.`;$("toast").hidden=false;clearTimeout(undoTimer);undoTimer=setTimeout(()=>{$("toast").hidden=true;lastDeleted=null},10000)}
+ toast(`Deleted ${e.payee||e.category} ${rupee2(e.amount)}.`,true)}
+function toast(msg,undo){$("toastMsg").textContent=msg;$("undo").hidden=!undo;$("toast").hidden=false;clearTimeout(undoTimer);undoTimer=setTimeout(()=>{$("toast").hidden=true;lastDeleted=null},undo?10000:5000)}
 $("undo").onclick=()=>{if(lastDeleted){items.push(lastDeleted);setItems(items);save();lastDeleted=null}$("toast").hidden=true};
 
 // ---------- figures
 const sum=l=>l.reduce((s,e)=>s+e.amount,0);
 const ofKind=(l,k)=>l.filter(e=>kindOf(e)===k);
+const hasTag=(e,t)=>(e.tags||[]).includes(t);
+let month=today().slice(0,7),tab="home";
+const monthName=mk=>{const [y,m]=mk.split("-").map(Number);return new Date(y,m-1,1).toLocaleString("en-IN",{month:"long",year:"numeric"})};
+const shiftMonth=(mk,n)=>{const [y,m]=mk.split("-").map(Number);const d=new Date(y,m-1+n,1);return d.getFullYear()+"-"+pad(d.getMonth()+1)};
 function render(){
- const t=today(),mk=$("mPick").value||t.slice(0,7),mItems=items.filter(e=>e.date.slice(0,7)===mk),tItems=items.filter(e=>e.date===t);
- const tSpend=sum(ofKind(tItems,"spend")),mSpend=sum(ofKind(mItems,"spend")),mInv=sum(ofKind(mItems,"invest")),mIn=sum(ofKind(mItems,"in"));
- const isNow=mk===t.slice(0,7),[y,m]=mk.split("-").map(Number),mName=new Date(y,m-1,1).toLocaleString("en-IN",{month:"long",year:"numeric"});
- $("kToday").textContent=rupee(tSpend);$("kMonth").textContent=rupee(mSpend);$("kInv").textContent=rupee(mInv);$("kIn").textContent=rupee(mIn);
- for(const id of["kMonthL","kInvL","kInL"])$(id).textContent=(id==="kMonthL"?"Spent":id==="kInvL"?"Invested":"Received")+(isNow?" this month":", "+mName);
- $("headline").textContent=items.length?(tSpend?"You've spent "+rupee(tSpend)+" today":"Nothing spent today yet"):"Your daily spending";
- $("catH").textContent="Where it went, "+mName;$("inH").textContent="Money in, "+mName;
- const out=mSpend+mInv;
- $("split").innerHTML=out?`<div class="splitbar"><span style="width:${(mSpend/out*100).toFixed(1)}%;background:var(--k-spend)"></span><span style="width:${(mInv/out*100).toFixed(1)}%;background:var(--k-inv)"></span></div>
-  <div class="splitkey"><span><i style="background:var(--k-spend)"></i>Spent (gone) <b>${rupee(mSpend)}</b></span><span><i style="background:var(--k-inv)"></i>Investment (comes back) <b>${rupee(mInv)}</b></span></div>`:"";
- bars("byCat",group(mItems.filter(e=>e.type!=="in"),"category"),k=>KIND[k]==="invest"?"var(--k-inv)":"var(--k-spend)");
+ const t=today(),mItems=items.filter(e=>e.date.slice(0,7)===month),tItems=items.filter(e=>e.date===t);
+ $("mLabel").textContent=monthName(month);$("mNext").disabled=month>=t.slice(0,7);
+ const sp=ofKind(mItems,"spend"),mSpend=sum(sp),mInv=sum(ofKind(mItems,"invest")),mEmi=sum(ofKind(mItems,"emi")),mPre=sum(ofKind(mItems,"prepay")),mIn=sum(ofKind(mItems,"in"));
+ const need=sum(sp.filter(e=>hasTag(e,"Need"))),want=sum(sp.filter(e=>hasTag(e,"Want"))),tSpend=sum(ofKind(tItems,"spend"));
+ $("kSpend").textContent=rupee(mSpend);$("kInv").textContent=rupee(mInv);$("kLoan").textContent=rupee(mEmi+mPre);$("kIn").textContent=rupee(mIn);
+ $("kLoanS").textContent=mEmi||mPre?`EMI ${rupee(mEmi)} · prepaid ${rupee(mPre)}`:"EMI and prepayment";
+ $("kSpendS").textContent=month===t.slice(0,7)?`Today ${rupee(tSpend)}`:"Everyday spending";
+ $("kInS").textContent="Transfers between your accounts not counted";
+ // need vs want
+ const rest=Math.max(0,mSpend-need-want);
+ $("nw").innerHTML=mSpend?`<div class="splitbar"><span style="width:${(need/mSpend*100).toFixed(1)}%;background:var(--k-need)"></span><span style="width:${(want/mSpend*100).toFixed(1)}%;background:var(--k-want)"></span><span style="width:${(rest/mSpend*100).toFixed(1)}%;background:var(--line)"></span></div>
+  <div class="splitkey"><span><i style="background:var(--k-need)"></i>Need <b>${rupee(need)}</b></span><span><i style="background:var(--k-want)"></i>Want <b>${rupee(want)}</b></span>${rest?`<span><i style="background:var(--line)"></i>Not tagged <b>${rupee(rest)}</b></span>`:""}</div>`:`<p class="hint">Nothing spent in ${esc(monthName(month))} yet.</p>`;
+ renderGroups(sp);
  bars("byIn",group(ofKind(mItems,"in"),"category"),()=>"var(--k-in)","No money in recorded this month.");
- bars("bySrc",group(mItems.filter(e=>e.type!=="in"),"source"),k=>"var("+srcVar(k)+")");
- drawChart();renderLog(mk)}
+ bars("byAcc",group(mItems.filter(e=>e.type==="out").map(e=>({...e,acct:accName(e.account)})),"acct"),k=>(accounts.find(a=>a.name===k)||{}).kind==="card"?"var(--k-card)":"var(--k-spend)","Nothing yet for this month.");
+ drawChart();drawMonths();renderLog();renderAccounts();renderChecks();
+ $("hdr").textContent=tab==="home"?(items.length?(tSpend?"You've spent "+rupee(tSpend)+" today":"Nothing spent today yet"):"Your daily spending"):tab==="tx"?"Transactions":"Accounts"}
 function group(l,f){const g={};for(const e of l)g[e[f]]=(g[e[f]]||0)+e.amount;return Object.entries(g).sort((a,b)=>b[1]-a[1])}
-function bars(id,rows,col,empty){const max=rows[0]?rows[0][1]:1;$(id).innerHTML=rows.length?rows.map(([k,v])=>`<div><span>${esc(k)}</span><span class="track"><span class="fill" style="display:block;width:${(v/max*100).toFixed(1)}%;background:${col(k)}"></span></span><span class="amt">${rupee(v)}</span></div>`).join(""):`<p class="hint">${esc(empty||"Nothing yet for this month.")}</p>`}
-function renderLog(mk){
- const q=$("q").value.trim().toLowerCase(),f=$("fKind").value;
- const l=items.filter(e=>e.date.slice(0,7)===mk&&(f==="all"||kindOf(e)===f||(f==="out"&&e.type==="out"))&&(!q||(e.payee+" "+e.category+" "+e.source).toLowerCase().includes(q)));
- if(!l.length){$("logWrap").innerHTML=`<div class="empty">${items.length?"Nothing matches for this month.":"Nothing yet. Share a Google Pay screenshot to this app, or add one above."}</div>`;return}
+function bars(id,rows,col,empty){const max=rows[0]?rows[0][1]:1;$(id).innerHTML=rows.length?rows.map(([k,v])=>`<div><span>${esc(k)}</span><span class="track"><span class="fill" style="width:${(v/max*100).toFixed(1)}%;background:${col(k)}"></span></span><span class="amt">${rupee(v)}</span></div>`).join(""):`<p class="hint">${esc(empty||"Nothing yet for this month.")}</p>`}
+function renderGroups(sp){const g={};for(const e of sp){const gr=(CAT[e.category]||{}).group||"Other";(g[gr]=g[gr]||{v:0,c:{}}).v+=e.amount;g[gr].c[e.category]=(g[gr].c[e.category]||0)+e.amount}
+ const rows=Object.entries(g).sort((a,b)=>b[1].v-a[1].v),max=rows[0]?rows[0][1].v:1;
+ $("byGroup").innerHTML=rows.length?rows.map(([k,x])=>`<details class="grp"><summary><span>${esc(k)}</span><span class="track"><span class="fill" style="width:${(x.v/max*100).toFixed(1)}%;background:var(--k-spend)"></span></span><span class="amt">${rupee(x.v)}</span></summary>${Object.entries(x.c).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<button type="button" class="sub" data-cat="${esc(c)}"><span>${esc(c)}</span><span class="amt">${rupee(v)}</span></button>`).join("")}</details>`).join(""):`<p class="hint">Nothing spent in ${esc(monthName(month))} yet.</p>`}
+$("byGroup").onclick=e=>{const b=e.target.closest("button.sub");if(!b)return;$("q").value=b.dataset.cat;$("fKind").value="all";$("fAccF").value="";go("tx")};
+
+// ---------- transactions
+function matchesKind(e,f){const k=kindOf(e);
+ return f==="all"||(f==="spend"&&k==="spend")||(f==="need"&&k==="spend"&&hasTag(e,"Need"))||(f==="want"&&k==="spend"&&hasTag(e,"Want"))||(f==="invest"&&k==="invest")||(f==="loan"&&(k==="emi"||k==="prepay"))||(f==="in"&&k==="in")||(f==="transfer"&&k==="transfer")||(f.startsWith("tag:")&&hasTag(e,f.slice(4)))}
+function renderLog(){
+ const q=$("q").value.trim().toLowerCase(),f=$("fKind").value,a=$("fAccF").value;
+ const l=items.filter(e=>e.date.slice(0,7)===month&&matchesKind(e,f)&&(!a||(a==="__none"?e.type!=="transfer"&&!e.account:e.account===a||e.to===a))&&(!q||(e.payee+" "+e.category+" "+e.source+" "+(e.tags||[]).join(" ")+" "+accName(e.account)).toLowerCase().includes(q)));
+ $("txSum").textContent=l.length?`${l.length} entr${l.length>1?"ies":"y"}`+(f!=="transfer"?` · out ${rupee(sum(l.filter(e=>e.type==="out")))} · in ${rupee(sum(l.filter(e=>e.type==="in")))}`:""):"";
+ if(!l.length){$("logWrap").innerHTML=`<div class="empty">${items.length?"Nothing matches in "+esc(monthName(month))+".":"Nothing yet. Tap + to bring in a Google Pay screenshot, a Milkbasket order or a bank statement."}</div>`;return}
  const byDay={};for(const e of l)(byDay[e.date]=byDay[e.date]||[]).push(e);
- const rows=Object.keys(byDay).sort().reverse().map(d=>{const dt=new Date(d+"T00:00"),de=byDay[d],dIn=sum(ofKind(de,"in")),dOut=sum(de.filter(e=>e.type!=="in"));
-  return`<tr class="day"><td colspan="5"><span>${esc(dt.toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"}))}</span><span class="dsum">${dIn?`<span class="pos">In ${rupee(dIn)}</span>`:""}${dOut?`<span>Out ${rupee(dOut)}</span>`:""}</span></td></tr>`+
-  de.map(e=>`<tr class="it" data-id="${esc(e.id)}" tabindex="0"><td data-l="What">${esc(e.payee||"—")}</td><td data-l="Source"><span class="dot" style="background:var(${srcVar(e.source)})"></span>${esc(e.source)}</td><td data-l="Category">${esc(e.category)}${kindOf(e)==="invest"?' <span class="tag">Investment</span>':""}</td><td data-l="Amount" class="amt${e.type==="in"?" pos":""}">${e.type==="in"?"+":""}${rupee2(e.amount)}</td><td class="act"><button class="ghost" type="button" data-edit="${esc(e.id)}">Edit</button></td></tr>`).join("")}).join("");
- $("logWrap").innerHTML=`<div class="scroll"><table class="stack"><thead><tr><th>What for</th><th>Source</th><th>Category</th><th style="text-align:right">Amount</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`}
+ $("logWrap").innerHTML=Object.keys(byDay).sort().reverse().map(d=>{const dt=new Date(d+"T00:00"),de=byDay[d],dIn=sum(ofKind(de,"in")),dOut=sum(de.filter(e=>e.type==="out"));
+  return`<div class="day"><span>${esc(dt.toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"}))}</span><span class="dsum">${dIn?`<span class="pos">In ${rupee(dIn)}</span>`:""}${dOut?`<span>Out ${rupee(dOut)}</span>`:""}</span></div>`+
+  de.map(e=>{const k=kindOf(e),sub=e.type==="transfer"?`${esc(accName(e.account))} → ${esc(accName(e.to))}`:`${esc(e.category)} · ${esc(accName(e.account))}${e.source!=="Other"?" · "+esc(e.source):""}`;
+   const tg=(e.tags||[]).map(t=>`<span class="tag t-${t==="Need"?"need":t==="Want"?"want":"x"}">${esc(t)}</span>`).join("")+(k!=="spend"&&k!=="in"?`<span class="tag t-k">${esc(BUCKETS[k])}</span>`:"");
+   return`<button type="button" class="it" data-id="${esc(e.id)}"><span class="w"><b>${esc(e.payee||e.category)}</b><small>${sub}</small><span class="tags">${tg}</span></span><span class="amt${e.type==="in"?" pos":e.type==="transfer"?" mut":""}">${e.type==="in"?"+":e.type==="transfer"?"⇄ ":""}${rupee2(e.amount)}</span></button>`}).join("")}).join("")}
+$("logWrap").onclick=e=>{const b=e.target.closest("button.it");if(b)openEdit(b.dataset.id)};
+
+// ---------- charts
 const svg=$("chart");
 function drawChart(){
  const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
- const days=[],base=new Date();for(let i=29;i>=0;i--){const d=new Date(base.getFullYear(),base.getMonth(),base.getDate()-i);days.push(ymd(d))}
- const per=days.map(d=>{const de=items.filter(e=>e.date===d);return{s:sum(ofKind(de,"spend")),v:sum(ofKind(de,"invest")),i:sum(ofKind(de,"in"))}});
- const max=Math.max(100,...per.map(p=>Math.max(p.s+p.v,p.i))),narrow=W<520;
- const L=narrow?8:56,R=8,T=14,B=28,cw=(W-L-R)/30,bw=Math.max(2,cw*0.36),sc=v=>(H-T-B)*v/max;
- const step=Math.pow(10,Math.floor(Math.log10(max))),tick=max/step>5?step*2:max/step>2.5?step:step/2;let g="";
- if(!narrow)for(let v=0;v<=max;v+=tick){const y=H-B-sc(v);g+=`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${L-8}" y="${y+4}" text-anchor="end" font-size="12" fill="var(--mut)">${v>=1000?(v/1000)+"k":v}</text>`}
- const r=(x,y,h,c,tt)=>`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1,h).toFixed(1)}" fill="var(${c})" rx="1.5"><title>${esc(tt)}</title></rect>`;
- per.forEach((p,i)=>{const x=L+i*cw+cw*0.12,yb=H-B;
-  if(p.s){const h=sc(p.s);g+=r(x,yb-h,h,"--k-spend",days[i]+": spent "+rupee(p.s))}
-  if(p.v){const h=sc(p.v),y0=yb-sc(p.s);g+=r(x,y0-h,h,"--k-inv",days[i]+": invested "+rupee(p.v))}
-  if(p.i){const h=sc(p.i);g+=r(x+bw+1,yb-h,h,"--k-in",days[i]+": received "+rupee(p.i))}
-  if(i%(narrow?7:5)===4||i===29){const d=new Date(days[i]+"T00:00");g+=`<text x="${(x+bw).toFixed(1)}" y="${H-8}" text-anchor="middle" font-size="12" fill="var(--mut)">${i===29?"Today":d.getDate()+" "+d.toLocaleString("en-IN",{month:"short"})}</text>`}});
+ const ds=[],base=new Date();for(let i=29;i>=0;i--){const d=new Date(base.getFullYear(),base.getMonth(),base.getDate()-i);ds.push(ymd(d))}
+ const per=ds.map(d=>{const de=items.filter(e=>e.date===d);return{s:sum(ofKind(de,"spend")),i:sum(ofKind(de,"in"))}});
+ const max=Math.max(100,...per.map(p=>p.s)),L=8,R=8,T=10,B=24,cw=(W-L-R)/30,bw=Math.max(2,cw*0.6),sc=v=>(H-T-B)*v/max;let g="";
+ per.forEach((p,i)=>{const x=L+i*cw+cw*0.2,yb=H-B;
+  if(p.s){const h=Math.max(1,sc(p.s));g+=`<rect x="${x.toFixed(1)}" y="${(yb-h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" fill="var(--k-spend)" rx="1.5"><title>${esc(ds[i])}: spent ${rupee(p.s)}</title></rect>`}
+  if(i%7===1||i===29){const d=new Date(ds[i]+"T00:00");g+=`<text x="${(x+bw/2).toFixed(1)}" y="${H-6}" text-anchor="middle" font-size="12" fill="var(--mut)">${i===29?"Today":d.getDate()+" "+d.toLocaleString("en-IN",{month:"short"})}</text>`}});
+ g+=`<text x="${W-R}" y="${T+8}" text-anchor="end" font-size="12" fill="var(--mut)">top ${rupee(max)}</text>`;
  if(!items.length)g+=`<text x="${W/2}" y="${H/2}" text-anchor="middle" font-size="15" fill="var(--mut)">Your days will fill in here</text>`;
  svg.innerHTML=g}
-const ro=new ResizeObserver(drawChart);ro.observe(svg);
+const msvg=$("mchart");
+function drawMonths(){
+ const W=msvg.clientWidth,H=msvg.clientHeight;if(!W||!H)return;
+ const ms=[];for(let i=5;i>=0;i--)ms.push(shiftMonth(today().slice(0,7),-i));
+ const per=ms.map(m=>{const l=items.filter(e=>e.date.slice(0,7)===m),sp=ofKind(l,"spend");return{need:sum(sp.filter(e=>hasTag(e,"Need"))),want:sum(sp.filter(e=>!hasTag(e,"Need"))),inv:sum(ofKind(l,"invest")),loan:sum(ofKind(l,"emi"))+sum(ofKind(l,"prepay")),inc:sum(ofKind(l,"in"))}});
+ const max=Math.max(1000,...per.map(p=>Math.max(p.need+p.want+p.inv+p.loan,p.inc))),L=8,R=8,T=10,B=40,cw=(W-L-R)/6,bw=cw*0.42,sc=v=>(H-T-B)*v/max;let g="";
+ per.forEach((p,i)=>{const x=L+i*cw+cw*0.08,yb=H-B;let y=yb;
+  for(const [v,c,n] of[[p.need,"--k-need","need"],[p.want,"--k-want","want or not tagged"],[p.loan,"--k-loan","home loan"],[p.inv,"--k-inv","invested"]]){if(!v)continue;const h=sc(v);y-=h;g+=`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" fill="var(${c})"><title>${esc(monthName(ms[i]))}: ${n} ${rupee(v)}</title></rect>`}
+  if(p.inc){const h=sc(p.inc);g+=`<rect x="${(x+bw+2).toFixed(1)}" y="${(yb-h).toFixed(1)}" width="${(bw*0.6).toFixed(1)}" height="${h.toFixed(1)}" fill="var(--k-in)"><title>${esc(monthName(ms[i]))}: received ${rupee(p.inc)}</title></rect>`}
+  const tot=p.need+p.want+p.inv+p.loan,lab=new Date(ms[i]+"-01T00:00").toLocaleString("en-IN",{month:"short"});
+  g+=`<text x="${(x+bw/2).toFixed(1)}" y="${H-22}" text-anchor="middle" font-size="12" fill="var(--mut)">${lab}</text><text x="${(x+bw/2).toFixed(1)}" y="${H-6}" text-anchor="middle" font-size="11" fill="var(--ink)">${tot?(tot>=1e5?(tot/1e5).toFixed(1)+"L":tot>=1000?Math.round(tot/1000)+"k":Math.round(tot)):""}</text>`});
+ msvg.innerHTML=g}
+const ro=new ResizeObserver(()=>{drawChart();drawMonths()});ro.observe(svg);ro.observe(msvg);
 
-// ---------- category and type pickers
+// ---------- pickers
 function catOptions(type,v){
  if(type==="in")return IN_CATS.map(c=>`<option${c===v?" selected":""}>${esc(c)}</option>`).join("");
- const o=k=>OUT_CATS.filter(c=>c[1]===k).map(([c])=>`<option${c===v?" selected":""}>${esc(c)}</option>`).join("");
- return`<optgroup label="Spent (gone)">${o("spend")}</optgroup><optgroup label="Investment (comes back)">${o("invest")}</optgroup>`}
-const typeOptions=v=>`<option value="out"${v!=="in"?" selected":""}>Spent</option><option value="in"${v==="in"?" selected":""}>Received</option>`;
+ if(type==="transfer")return["Transfer","Credit card bill"].map(c=>`<option${c===v?" selected":""}>${esc(c)}</option>`).join("");
+ const gs=[...new Set(OUT_CATS.map(c=>c[3]))];
+ return gs.map(g=>`<optgroup label="${esc(g)}">${OUT_CATS.filter(c=>c[3]===g).map(([c])=>`<option${c===v?" selected":""}>${esc(c)}</option>`).join("")}</optgroup>`).join("")}
+const typeOptions=v=>[["out","Spent"],["in","Received"],["transfer","Transfer"]].map(([k,l])=>`<option value="${k}"${k===v?" selected":""}>${l}</option>`).join("");
 const srcOptions=v=>SOURCES.map(([s])=>`<option${s===v?" selected":""}>${esc(s)}</option>`).join("");
+const accOptions=(v,none)=>`<option value=""${!v?" selected":""}>${esc(none||"Not set")}</option>`+accounts.map(a=>`<option value="${esc(a.id)}"${a.id===v?" selected":""}>${esc(a.name)}${a.kind==="card"?" (card)":""}</option>`).join("");
 
 // ---------- preview (every field editable)
-const sameAs=(a,b)=>a.type===b.type&&a.date===b.date&&Math.abs(a.amount-b.amount)<0.01;
-function showPreview(list,note){pending=list;
- // something with the same date, amount and direction is probably already in the app (say, from a screenshot and a statement)
- list.forEach((e,i)=>{e.dup=(e.ref&&items.some(x=>x.ref===e.ref))||items.some(x=>sameAs(x,e))||list.slice(0,i).some(x=>sameAs(x,e)&&(x.ref===e.ref||!x.ref||!e.ref))});
- if(!list.length){$("preview").hidden=true;$("impNote").textContent=note||"Couldn't find any payments in that.";return}
- $("pvBody").innerHTML=list.map((e,i)=>`<tr data-i="${i}"${e.dup?' class="dup"':""}><td class="k"><input type="checkbox" class="chk"${e.dup?"":" checked"} aria-label="Include"></td><td class="c"><select class="pt" aria-label="Spent or received">${typeOptions(e.type)}</select></td><td class="c"><input type="date" value="${esc(e.date)}" aria-label="Date"></td><td class="p"><input value="${esc(e.payee)}" aria-label="Paid to or from"></td><td class="c"><select class="pc" aria-label="Category">${catOptions(e.type,e.category)}</select></td><td class="c"><input type="number" inputmode="decimal" step="0.01" min="0" value="${esc(e.amount)}" aria-label="Amount" style="text-align:right"></td></tr>`).join("");
- const nIn=list.filter(e=>e.type==="in").length,nOut=list.length-nIn;
- const nDup=list.filter(e=>e.dup).length;$("pvAll").checked=!nDup;
- $("preview").hidden=false;$("impNote").textContent=`Found ${[nOut?nOut+" payment"+(nOut>1?"s":""):"",nIn?nIn+" received":""].filter(Boolean).join(" and ")}. Check each one, fix anything misread, then add.`+(nDup?` ${nDup} look${nDup>1?"":"s"} already added, so I left ${nDup>1?"them":"it"} unticked.`:"")}
-$("pvBody").onchange=e=>{if(e.target.classList.contains("pt")){const c=e.target.closest("tr").querySelector(".pc");c.innerHTML=catOptions(e.target.value,e.target.value==="in"?"Received from someone":"Other")}};
-$("pvAdd").onclick=()=>{const keep=[];
- let marked=0;
- for(const tr of $("pvBody").rows){const f=tr.querySelectorAll("input,select"),e=pending[+tr.dataset.i];
-  if(!f[0].checked){const x=e.ref&&e.source==="Google Pay"&&items.find(x=>x.ref===e.ref&&x.source==="UPI");if(x){x.source="Google Pay";marked++}continue}
-  const payee=f[3].value.trim();const {dup,...rest}=e;keep.push({...rest,type:f[1].value,date:f[2].value||e.date,payee,category:f[4].value,amount:num(f[5].value),source:isMb(payee)?"Milk Basket":e.source})}
- if(marked)save();const r=addEntries(keep);$("preview").hidden=true;pending=null;$("impNote").textContent=`Added ${r.added}.`+(r.skipped?` ${r.skipped} were already here or had no amount, so I skipped them.`:"")};
-$("pvCancel").onclick=()=>{$("preview").hidden=true;pending=null;$("impNote").textContent=""};
-$("txtGo").onclick=()=>showPreview(parseTexts($("txtIn").value,"UPI"));
-$("csvGo").onclick=()=>showPreview(parseCsv($("txtIn").value),"No rows had a date and an amount.");
+const sameAs=(a,b)=>a.type!=="transfer"&&a.type===b.type&&a.date===b.date&&Math.abs(a.amount-b.amount)<0.01&&(!a.account||!b.account||a.account===b.account);
+const sameOrder=(a,b)=>a&&b&&/^o:/.test(a)&&a.split("#")[0]===b.split("#")[0];
+let pvCtx={};
+function showPreview(list,note,ctx){pvCtx=ctx||{};list.forEach(e=>{e.dir0=e.type==="in"?1:-1});list=finalize(list,pvCtx);pending=list;
+
+ list.forEach((e,i)=>{
+  e.dup=(e.ref&&items.some(x=>x.ref===e.ref||sameOrder(x.ref,e.ref)&&x.amount===e.amount))||items.some(x=>sameAs(x,e)||sameTransfer(x,e)||halfOf(x,e))||list.slice(0,i).some(x=>sameAs(x,e)&&(x.ref&&x.ref===e.ref||(!x.ref||!e.ref)&&x.payee.toLowerCase()===e.payee.toLowerCase()));
+  // the other half of a transfer between your own accounts that is already in the app
+  if(!e.dup){const m=items.find(x=>canPair(x,e));if(m){e.pairWith=m.id;e.pairNote=`Other side of ${rupee2(m.amount)} on ${m.date.slice(8)}/${m.date.slice(5,7)} (${m.type==="transfer"?accName(m.account)+" to "+accName(m.to):accName(m.account)}): saved as one transfer`}}});
+ // pairs inside the same file (a card bill paid from the statement you're reading, say)
+ list.forEach((e,i)=>{if(e.dup||e.pairWith||e.pairIn!=null)return;const j=list.findIndex((x,k)=>k>i&&!x.dup&&!x.pairWith&&x.pairIn==null&&canPair(e,x));if(j>0){list[j].pairIn=i}});
+ if(!list.length){closePv();setBusy(null,note||"Couldn't find any payments in that.");return}
+ const meta=pvCtx.meta;
+ $("pvAcc").innerHTML=accOptions(pvCtx.account||"","Not set (pick one)");$("pvAccRow").hidden=false;
+ $("pvMeta").innerHTML=meta&&meta.open!=null?`${meta.card?"Card statement":"Statement"} ${esc(meta.from||"")} to ${esc(meta.to||"")}: ${meta.card?"owed":"balance"} ${rupee2(meta.open)} → ${rupee2(meta.close)}.`+(meta.breaks.length?` <b class="warn">The balance jumps on ${meta.breaks.map(b=>esc(b.date)).join(", ")}, so I may have missed ${meta.breaks.length>1?"rows":"a row"}. Check those dates in the PDF.</b>`:meta.card?"":" Every row adds up."):"";
+ $("pvBody").innerHTML=list.map((e,i)=>pvRow(e,i)).join("");
+ const n={out:0,in:0,transfer:0};list.forEach(e=>n[e.type]++);const nDup=list.filter(e=>e.dup).length;
+ $("pvAll").checked=!nDup;
+ $("pvNote").textContent=(pvCtx.head||"")+`Found ${[n.out?n.out+" spent":"",n.in?n.in+" received":"",n.transfer?n.transfer+" transfer"+(n.transfer>1?"s":""):""].filter(Boolean).join(", ")}. Check each one, then add.`+(nDup?` ${nDup} look${nDup>1?"":"s"} already added, so I left ${nDup>1?"them":"it"} unticked.`:"");
+ setBusy(null,"");$("pv").showModal()}
+function pvRow(e,i){const tr=e.type==="transfer";
+ return`<div class="pvr${e.dup?" dup":""}" data-i="${i}">${pvCtx.batch&&e.shot?`<small class="shot">Screenshot ${e.shot}</small>`:""}<label class="k"><input type="checkbox" class="chk"${e.dup?"":" checked"} aria-label="Include"></label>
+ <div class="g"><select class="pt" aria-label="Type">${typeOptions(e.type)}</select><input type="date" class="pd" value="${esc(e.date||today())}" aria-label="Date"><input type="number" class="pa" inputmode="decimal" step="0.01" min="0" value="${esc(e.amount)}" aria-label="Amount"></div>
+ <input class="pp" value="${esc(e.payee)}" aria-label="Paid to or from">
+ <div class="g2">${tr?`<select class="pf" aria-label="From">${accOptions(e.account,"From: not set")}</select><select class="pto" aria-label="To">${accOptions(e.to,"To: not set")}</select>`:`<select class="pc" aria-label="Category">${catOptions(e.type,e.category)}</select><select class="pacc" aria-label="Account">${accOptions(e.account)}</select>`}</div>
+ ${e.pairNote||e.pairIn!=null?`<label class="pn"><input type="checkbox" class="pairok" checked> ${esc(e.pairNote||`Other side of row ${e.pairIn+1}: saved as one transfer`)}. Untick if it's a separate payment.</label>`:""}</div>`}
+function pvRead(){return[...$("pvBody").querySelectorAll(".pvr")].map(r=>{const e={...pending[+r.dataset.i]};const v=c=>{const x=r.querySelector(c);return x?x.value:undefined};
+ e.keep=r.querySelector(".chk").checked;const po=r.querySelector(".pairok");e.pairOk=po?po.checked:true;if(!e.pairOk)delete e.pairWith;e.type=v(".pt");e.date=v(".pd")||e.date;e.amount=num(v(".pa"));e.payee=v(".pp").trim();
+ if(e.type==="transfer"){e.account=v(".pf")??e.account;e.to=v(".pto")??e.to;if(!["Transfer","Credit card bill"].includes(e.category))e.category="Transfer"}else{e.category=v(".pc")??e.category;e.account=v(".pacc")??e.account}
+ return e})}
+$("pvBody").onchange=ev=>{const r=ev.target.closest(".pvr");if(!r)return;
+ if(ev.target.classList.contains("pt")){const cur=pvRead()[+r.dataset.i];cur.category=cur.type==="in"?"Received from someone":cur.type==="transfer"?"Transfer":"Other";pending[+r.dataset.i]={...pending[+r.dataset.i],...cur};r.outerHTML=pvRow(pending[+r.dataset.i],+r.dataset.i)}};
+$("pvAcc").onchange=()=>{const a=$("pvAcc").value;for(const r of $("pvBody").querySelectorAll(".pvr")){const s=r.querySelector(".pacc")||r.querySelector(".pf");if(s&&!s.value)s.value=a}};
+$("pvAll").onchange=e=>{for(const c of $("pvBody").querySelectorAll(".chk"))c.checked=e.target.checked};
+$("pvAdd").onclick=()=>{const rows=pvRead();const keep=[];let marked=0;
+ const stAcc=pvCtx.meta?($("pvAcc").value||pvCtx.account||""):"";
+ rows.forEach((e,i)=>{if(!e.keep){const x=e.ref&&e.source==="Google Pay"&&items.find(x=>x.ref===e.ref&&x.source==="UPI");if(x){x.source="Google Pay";marked++}
+   // already in the app from a screenshot that didn't say which account paid: the statement does
+   if(stAcc&&e.dup&&e.type!=="transfer"){const y=nearest(items.filter(y=>!y.account&&y.type===e.type&&(e.ref&&y.ref===e.ref||Math.abs(y.amount-e.amount)<0.01&&days(y.date,e.date)<=3)),e.date);if(y){y.account=stAcc;marked++}}
+   return}
+  if(e.pairIn!=null&&e.pairOk&&rows[e.pairIn]&&rows[e.pairIn].keep)return; // folded into its other half below
+  const mate=rows.findIndex(x=>x.pairIn===i&&x.keep&&x.pairOk);let out=e;if(mate>=0)out=merged(e,rows[mate]);
+  const {dup,pairNote,pairIn,pairOk,keep:_,raw,bal,dir0,shot,...rest}=out;keep.push({...rest,source:isMb(rest.payee)&&rest.type==="out"?"Milk Basket":rest.source})});
+ if(marked)save();const r=addEntries(keep);
+ if(pvCtx.meta&&pvCtx.meta.open!=null){const st=pvCtx.meta,a=keep.find(e=>e.account)?.account||$("pvAcc").value;
+  if(a){statements=statements.filter(s=>!(s.account===a&&s.from===st.from&&s.to===st.to));
+   statements.push({id:"s"+Date.now().toString(36),account:a,from:st.from,to:st.to,open:st.open,close:st.close,breaks:st.breaks,card:!!st.card,rows:pending.map(e=>({date:e.date,amount:e.amount,dir:e.dir0||0,payee:e.payee,ref:e.ref||""})),at:Date.now()});save();render()}}
+ closePv();toast(`Added ${r.added}.`+(r.paired?` Matched ${r.paired} with the other side of a transfer.`:"")+(r.skipped?` Skipped ${r.skipped} already here.`:""))};
+// which way money moved on the statement's own account
+$("pvCancel").onclick=()=>closePv();
+function closePv(){if($("pv").open)$("pv").close();pending=null;if(pdfQueue.length)setTimeout(nextPdf,300)}
+
+// ---------- statement check: does the app cover every row of each bank statement you've read?
+function movements(a,from,to){return items.filter(e=>e.date>=from&&e.date<=to&&(e.account===a||e.to===a)).map(e=>({id:e.id,date:e.date,amount:e.amount,ref:e.ref,payee:e.payee,
+ sign:e.type==="in"?(e.account===a?1:0):e.type==="out"?(e.account===a?-1:0):e.account===a?-1:1})).filter(m=>m.sign)}
+function checkStatement(st){
+ const app=movements(st.account,st.from,st.to),rows=st.rows.map(r=>({...r,sign:r.dir||0})).filter(r=>r.sign),used=new Set(),missing=[];
+ for(const r of rows){let m=r.ref&&app.find(x=>!used.has(x.id)&&x.ref===r.ref&&x.sign===r.sign);
+  if(!m)m=nearest(app.filter(x=>!used.has(x.id)&&x.sign===r.sign&&Math.abs(x.amount-r.amount)<0.01&&days(x.date,r.date)<=3),r.date);
+  if(m)used.add(m.id);else missing.push(r)}
+ const extra=app.filter(x=>!used.has(x.id));
+ const appNet=Math.round(app.reduce((s,x)=>s+x.sign*x.amount,0)*100)/100,stNet=Math.round((st.card?st.open-st.close:st.close-st.open)*100)/100;
+ return{missing,extra,appNet,stNet,gap:Math.round((stNet-appNet)*100)/100,ok:!missing.length&&!extra.length&&Math.abs(stNet-appNet)<0.01&&!(st.breaks||[]).length}}
+function renderChecks(){
+ const sts=statements.slice().sort((a,b)=>a.to<b.to?1:-1);let issues=0;
+ $("checks").innerHTML=sts.length?sts.map(st=>{const c=checkStatement(st);if(!c.ok)issues++;
+  return`<div class="chk-card${c.ok?" ok":""}" data-st="${esc(st.id)}"><div class="ch"><b>${esc(accName(st.account))}</b><span>${esc(st.from)} to ${esc(st.to)}</span></div>
+  <p>${st.card?`You owed ${rupee2(st.open)}, now ${rupee2(st.close)}`:`Balance ${rupee2(st.open)} → ${rupee2(st.close)}`}, so ${c.stNet>=0?"in":"out"} ${rupee2(Math.abs(c.stNet))} overall. The app has ${c.appNet>=0?"in":"out"} ${rupee2(Math.abs(c.appNet))}.</p>
+  ${c.ok?`<p class="okm">Everything on this statement is in the app.</p>`:""}
+  ${(st.breaks||[]).length?`<p class="warn">The PDF's balance jumps on ${st.breaks.map(b=>esc(b.date)+" by "+rupee2(Math.abs(b.gap))).join(", ")}: a row there wasn't read. Add it by hand.</p>`:""}
+  ${c.missing.length?`<p class="warn">${c.missing.length} row${c.missing.length>1?"s":""} on the statement ${c.missing.length>1?"aren't":"isn't"} in the app:</p><ul>${c.missing.slice(0,8).map(r=>`<li>${esc(r.date)} ${esc(r.payee||"")} <b>${r.sign<0?"−":"+"}${rupee2(r.amount)}</b></li>`).join("")}</ul><button type="button" class="pri" data-fix="${esc(st.id)}">Add the missing rows</button>`:""}
+  ${c.extra.length?`<p class="warn">${c.extra.length} entr${c.extra.length>1?"ies":"y"} in the app for ${esc(accName(st.account))} ${c.extra.length>1?"aren't":"isn't"} on the statement. Wrong account, or added twice?</p><ul>${c.extra.slice(0,8).map(x=>`<li><button type="button" class="link" data-edit="${esc(x.id)}">${esc(x.date)} ${esc(x.payee||"")} ${x.sign<0?"−":"+"}${rupee2(x.amount)}</button></li>`).join("")}</ul>`:""}
+  <button type="button" class="ghost" data-del="${esc(st.id)}">Forget this statement</button></div>`}).join(""):`<p class="hint">Bring in a bank statement PDF and I'll check its opening and closing balance against what's in the app, and list anything missing.</p>`;
+ $("chkBadge").hidden=!issues;$("chkBadge").textContent=issues;
+ $("homeCheck").hidden=!issues;$("homeCheckT").textContent=`${issues} statement${issues>1?"s don't":" doesn't"} match the app yet.`}
+$("checks").onclick=e=>{const b=e.target.closest("button");if(!b)return;
+ if(b.dataset.edit)openEdit(b.dataset.edit);
+ else if(b.dataset.del){statements=statements.filter(s=>s.id!==b.dataset.del);save();render()}
+ else if(b.dataset.fix){const st=statements.find(s=>s.id===b.dataset.fix);if(!st)return;const c=checkStatement(st);
+  showPreview(c.missing.map(r=>{const type=r.sign<0?"out":"in",cl=classify(r.payee||"",type==="out"?"UPI":"Bank transfer",type);return{type,date:r.date,amount:r.amount,payee:r.payee,source:cl.src,category:cl.cat,ref:r.ref,account:st.account,raw:r.payee}}),"",{account:st.account})}};
+$("homeCheckGo").onclick=()=>go("acc");
+
+// ---------- accounts tab
+function renderAccounts(){
+ $("accList").innerHTML=accounts.map(a=>{const l=items.filter(e=>e.date.slice(0,7)===month);
+  const out=sum(l.filter(e=>e.type==="out"&&e.account===a.id)),inn=sum(l.filter(e=>e.type==="in"&&e.account===a.id)),tIn=sum(l.filter(e=>e.type==="transfer"&&e.to===a.id)),tOut=sum(l.filter(e=>e.type==="transfer"&&e.account===a.id));
+  return`<div class="acc" data-acc="${esc(a.id)}"><div class="ah"><b>${esc(a.name)}</b><span class="tag t-x">${a.kind==="card"?"Credit card":a.kind==="cash"?"Cash":a.kind==="wallet"?"Wallet":"Bank"}</span><button type="button" class="ghost" data-ren="${esc(a.id)}">Edit</button></div>
+  <div class="af"><span>${a.kind==="card"?"Spent on card":"Spent"} <b>${rupee(out)}</b></span><span>Received <b class="pos">${rupee(inn)}</b></span><span>Moved in <b>${rupee(tIn)}</b></span><span>Moved out <b>${rupee(tOut)}</b></span></div>
+  <button type="button" class="link" data-show="${esc(a.id)}">See entries</button></div>`}).join("")+
+  (items.some(e=>e.date.slice(0,7)===month&&e.type!=="transfer"&&!e.account)?`<div class="acc"><div class="ah"><b>Account not set</b></div><p class="hint">Some entries this month don't say which account paid. Tap one to set it.</p><button type="button" class="link" data-show="__none">See entries</button></div>`:"");
+ const tr=items.filter(e=>e.date.slice(0,7)===month&&e.type==="transfer");
+ $("trList").innerHTML=tr.length?tr.map(e=>`<button type="button" class="it" data-id="${esc(e.id)}"><span class="w"><b>${esc(accName(e.account))} → ${esc(accName(e.to))}</b><small>${esc(e.date)} · ${esc(e.category)}</small></span><span class="amt mut">⇄ ${rupee2(e.amount)}</span></button>`).join(""):`<p class="hint">No transfers between your accounts in ${esc(monthName(month))}.</p>`;
+ $("tagList").innerHTML=tags.map(t=>`<span class="tag t-x">${esc(t)} <button type="button" class="x" data-untag="${esc(t)}" aria-label="Remove tag ${esc(t)}">×</button></span>`).join("")}
+$("accList").onclick=e=>{const b=e.target.closest("button");if(!b)return;
+ if(b.dataset.show){$("fAccF").value=b.dataset.show==="__none"?"__none":b.dataset.show;$("fKind").value="all";$("q").value="";go("tx")}
+ if(b.dataset.ren)openAcc(b.dataset.ren)};
+$("trList").onclick=e=>{const b=e.target.closest("button.it");if(b)openEdit(b.dataset.id)};
+let editingAcc=null;
+function openAcc(id){const a=id&&acc(id);editingAcc=id||null;$("aTitle").textContent=a?"Change account":"Add an account";$("aName").value=a?a.name:"";$("aKind").value=a?a.kind:"card";
+ $("aDel").hidden=!a;$("aNote").textContent=a&&items.some(e=>e.account===a.id||e.to===a.id)?"Removing it keeps its entries; they'll show as Removed account.":"";$("accDlg").showModal();$("aName").focus()}
+$("addAcc").onclick=()=>openAcc(null);
+$("aSave").onclick=ev=>{ev.preventDefault();const n=$("aName").value.trim();if(!n){$("aName").focus();return}
+ if(editingAcc){const a=acc(editingAcc);a.name=n;a.kind=$("aKind").value}else accounts.push({id:"a"+Date.now().toString(36),name:n,kind:$("aKind").value});
+ save();fillAccSelects();render();$("accDlg").close()};
+$("aDel").onclick=ev=>{ev.preventDefault();accounts=accounts.filter(a=>a.id!==editingAcc);save();fillAccSelects();render();$("accDlg").close()};
+$("aCancel").onclick=ev=>{ev.preventDefault();$("accDlg").close()};
+$("tagList").onclick=e=>{const b=e.target.closest("button[data-untag]");if(!b)return;tags=tags.filter(t=>t!==b.dataset.untag);save();render()};
+$("tagAdd").onclick=()=>{const t=$("tagNew").value.trim().slice(0,20);if(t&&!tags.includes(t)){tags.push(t);save();render()}$("tagNew").value=""};
 
 // ---------- edit and delete
-let editing=null;
-function openEdit(id){const e=items.find(x=>x.id===id);if(!e)return;editing=id;
- $("eType").innerHTML=typeOptions(e.type);$("eAmt").value=e.amount;$("eDate").value=e.date;$("eSrc").innerHTML=srcOptions(e.source);$("eCat").innerHTML=catOptions(e.type,e.category);$("eNote").value=e.payee;
- $("edit").showModal()}
-$("eType").onchange=()=>{$("eCat").innerHTML=catOptions($("eType").value,$("eType").value==="in"?"Received from someone":"Other")};
-$("eSave").onclick=ev=>{ev.preventDefault();const a=num($("eAmt").value);if(!(a>0)){$("eAmt").focus();return}
- updateEntry(editing,{type:$("eType").value,amount:a,date:$("eDate").value||today(),source:$("eSrc").value,category:$("eCat").value,payee:$("eNote").value.trim()});$("edit").close()};
+let editing=null,eTags=[];
+function setEditType(t,cat){$("eCat").innerHTML=catOptions(t,cat);$("eCatW").hidden=false;$("eToW").hidden=t!=="transfer";$("eAccL").textContent=t==="transfer"?"From":t==="in"?"Received in":"Paid from"}
+function drawTags(box,sel){$(box).innerHTML=tags.concat(sel.filter(t=>!tags.includes(t))).map(t=>`<button type="button" class="chip${sel.includes(t)?" on":""}" data-t="${esc(t)}" aria-pressed="${sel.includes(t)}">${esc(t)}</button>`).join("")}
+function openEdit(id){const e=items.find(x=>x.id===id);if(!e)return;editing=id;eTags=(e.tags||[]).slice();
+ $("eType").innerHTML=typeOptions(e.type);$("eAmt").value=e.amount;$("eDate").value=e.date;$("eSrc").innerHTML=srcOptions(e.source);setEditType(e.type,e.category);
+ $("eAcc").innerHTML=accOptions(e.account);$("eTo").innerHTML=accOptions(e.to);$("eNote").value=e.payee;drawTags("eTags",eTags);$("edit").showModal()}
+$("eType").onchange=()=>{const t=$("eType").value;setEditType(t,t==="in"?"Received from someone":t==="transfer"?"Transfer":"Other")};
+$("eCat").onchange=()=>{const n=(CAT[$("eCat").value]||{}).need;eTags=eTags.filter(t=>t!=="Need"&&t!=="Want");if(n)eTags.push(n==="need"?"Need":"Want");drawTags("eTags",eTags)};
+$("eTags").onclick=e=>{const b=e.target.closest(".chip");if(!b)return;const t=b.dataset.t;eTags=eTags.includes(t)?eTags.filter(x=>x!==t):eTags.concat(t);if(t==="Need")eTags=eTags.filter(x=>x!=="Want"||!eTags.includes("Need"));if(t==="Want")eTags=eTags.filter(x=>x!=="Need"||!eTags.includes("Want"));drawTags("eTags",eTags)};
+$("eSave").onclick=ev=>{ev.preventDefault();const a=num($("eAmt").value);if(!(a>0)){$("eAmt").focus();return}const t=$("eType").value;
+ updateEntry(editing,{type:t,amount:a,date:$("eDate").value||today(),source:$("eSrc").value,category:$("eCat").value,payee:$("eNote").value.trim(),account:$("eAcc").value,to:t==="transfer"?$("eTo").value:"",tags:t==="transfer"?[]:eTags});$("edit").close()};
 $("eDel").onclick=ev=>{ev.preventDefault();$("edit").close();removeEntry(editing)};
 $("eCancel").onclick=ev=>{ev.preventDefault();$("edit").close()};
-$("logWrap").onclick=e=>{const tr=e.target.closest("tr.it");if(tr)openEdit(tr.dataset.id)};
-$("logWrap").onkeydown=e=>{if(e.key==="Enter"){const tr=e.target.closest("tr.it");if(tr)openEdit(tr.dataset.id)}};
+
+// ---------- add by hand
+let fTags=[];
+function setAddType(){const t=$("fType").value;$("fCat").innerHTML=catOptions(t,t==="in"?"Received from someone":t==="transfer"?"Transfer":"Groceries");$("fToW").hidden=t!=="transfer";$("fAccL").textContent=t==="transfer"?"From":t==="in"?"Received in":"Paid from";
+ $("fNote").placeholder=t==="in"?"Salary, Ramesh, refund":t==="transfer"?"Card bill, moving savings":"Milk, Claude subscription, auto fare";fTags=[];$("fCat").onchange();}
+$("fCat").onchange=()=>{const n=(CAT[$("fCat").value]||{}).need;fTags=fTags.filter(t=>t!=="Need"&&t!=="Want");if(n&&$("fType").value==="out")fTags.push(n==="need"?"Need":"Want");drawTags("fTags",fTags)};
+$("fTags").onclick=e=>{const b=e.target.closest(".chip");if(!b)return;const t=b.dataset.t;fTags=fTags.includes(t)?fTags.filter(x=>x!==t):fTags.concat(t);drawTags("fTags",fTags)};
+$("fNote").oninput=()=>{const c=classify($("fNote").value,$("fSrc").value,$("fType").value);if(c.cat!=="Other"&&c.cat!=="Received from someone"&&c.cat!=="Transfer"){$("fCat").value=c.cat;$("fCat").onchange()}};
+$("addForm").onsubmit=e=>{e.preventDefault();const a=num($("fAmt").value);if(!(a>0))return;const t=$("fType").value;
+ addEntries([{type:t,date:$("fDate").value||today(),amount:a,payee:$("fNote").value.trim(),source:$("fSrc").value,category:$("fCat").value,account:$("fAcc").value,to:t==="transfer"?$("fTo").value:"",tags:t==="transfer"?[]:fTags,ref:"t"+Date.now()}]);
+ toast("Added "+rupee2(a)+".");$("fAmt").value="";$("fNote").value="";$("add").close()};
 
 // ---------- reading files on the phone
 const V=new URL("vendor/",location.href).href;
-const prog=(p,label)=>{$("prog").hidden=p==null;$("progBar").style.width=Math.round((p||0)*100)+"%";if(label)$("impNote").textContent=label};
+function setBusy(p,label){$("busy").hidden=p==null&&!label;$("progBar").style.width=Math.round((p||0)*100)+"%";$("prog").hidden=p==null;if(label!=null)$("busyT").textContent=label}
+const prog=(p,label)=>setBusy(p,label);
 function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement("script");s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
 let ocrWorker=null;
 async function getOcr(){if(ocrWorker)return ocrWorker;if(!window.Tesseract)await loadScript(V+"tesseract.min.js");
@@ -402,30 +684,43 @@ async function getOcr(){if(ocrWorker)return ocrWorker;if(!window.Tesseract)await
   logger:m=>{if(m.status==="recognizing text")prog(m.progress,"Reading the screenshot…");else prog(0.05,"Getting the reader ready…")}});
  return ocrWorker}
 async function prepImage(blob){const bmp=await createImageBitmap(blob),scale=bmp.width<900?2:1,c=document.createElement("canvas");c.width=bmp.width*scale;c.height=bmp.height*scale;
- const x=c.getContext("2d");x.drawImage(bmp,0,0,c.width,c.height);const im=x.getImageData(0,0,c.width,c.height),p=im.data;let sum=0;
- for(let i=0;i<p.length;i+=4){const g=0.299*p[i]+0.587*p[i+1]+0.114*p[i+2];p[i]=p[i+1]=p[i+2]=g;sum+=g}
- if(sum/(p.length/4)<128)for(let i=0;i<p.length;i+=4)p[i]=p[i+1]=p[i+2]=255-p[i];
+ const x=c.getContext("2d");x.drawImage(bmp,0,0,c.width,c.height);const im=x.getImageData(0,0,c.width,c.height),p=im.data;let s=0;
+ for(let i=0;i<p.length;i+=4){const g=0.299*p[i]+0.587*p[i+1]+0.114*p[i+2];p[i]=p[i+1]=p[i+2]=g;s+=g}
+ if(s/(p.length/4)<128)for(let i=0;i<p.length;i+=4)p[i]=p[i+1]=p[i+2]=255-p[i];
  x.putImageData(im,0,0);return c}
-async function readImages(blobs){const found=[];let raw="";
- try{const w=await getOcr();
-  for(const [i,b] of blobs.entries()){prog(0,`Reading screenshot ${i+1} of ${blobs.length}…`);const {data}=await w.recognize(await prepImage(b),{},{text:true,blocks:true});const t=linesFromBlocks(data)||data.text;raw+=(raw?"\n\n":"")+t;found.push(...parseOcr(t))}}
- catch(e){prog(null);$("impNote").textContent="Couldn't read that screenshot. Try a clearer one, or add it by hand.";return}
- prog(null);$("raw").value=raw;$("rawBox").hidden=!raw;showPreview(found,"I read the screenshot but couldn't spot an amount. The text I read is below.")}
+// many screenshots at once: each is read on the phone in turn, then they all come to one list to check
+let stopRead=false;
+async function readImages(blobs){const found=[];let raw="",failed=0,done=0;stopRead=false;
+ let w;try{w=await getOcr()}catch(e){setBusy(null,"Couldn't start the screenshot reader. Check your connection once, then try again.");return}
+ for(const [i,b] of blobs.entries()){if(stopRead)break;prog(i/blobs.length,blobs.length>1?`Reading screenshot ${i+1} of ${blobs.length}…`:"Reading the screenshot…");
+  try{const {data}=await w.recognize(await prepImage(b),{},{text:true,blocks:true});const t=linesFromBlocks(data)||data.text;raw+=(raw?"\n\n":"")+`[Screenshot ${i+1}]\n`+t;
+   const got=parseOcr(t);if(!got.length)failed++;got.forEach(e=>{e.shot=i+1});found.push(...got)}catch(e){failed++}done++}
+ $("raw").value=raw;const n=blobs.length;
+ const head=n>1?`Read ${done} of ${n} screenshots${failed?`; ${failed} had no payment I could spot, so add ${failed>1?"those":"that one"} by hand`:""}. `:"";
+ showPreview(found,n>1?head:"I read the screenshot but couldn't spot an amount. Tap + and open \"Text read from the last file\" to see what I read.",{batch:n>1,head})}
 let pdfBuf=null;
 async function readPdf(pw){prog(0.1,"Reading the statement…");
  try{if(!window.pdfjsLib){await loadScript(V+"pdf.min.js");pdfjsLib.GlobalWorkerOptions.workerSrc=V+"pdf.worker.min.js"}
   const doc=await pdfjsLib.getDocument({data:pdfBuf.slice(0),password:pw||undefined,isEvalSupported:false}).promise;let text="";const pages=[];
   for(let p=1;p<=doc.numPages;p++){const c=await(await doc.getPage(p)).getTextContent();text+=c.items.map(i=>i.str).join(" ")+"\n";pages.push(c.items.map(i=>({s:i.str,x:i.transform[4],y:i.transform[5],w:i.width||0})));prog(p/doc.numPages)}
-  prog(null);$("pwBox").hidden=true;$("raw").value=text;$("rawBox").hidden=false;
+  $("pwDlg").open&&$("pwDlg").close();$("raw").value=text;
   if(isGpayStatement(text))showPreview(parseStatement(text),"I read the PDF but couldn't find Google Pay payments in it.");
-  else showPreview(parseBank(pages),"I read the PDF but couldn't find a table of transactions in it.")}
- catch(e){prog(null);if(e&&e.name==="PasswordException"){$("pwBox").hidden=false;$("impNote").textContent=pw?"That password didn't work.":"This statement has a password. Type the password your bank gave you for statements.";$("pw").focus()}else $("impNote").textContent="Couldn't read that PDF."}}
+  else{const rows=parseBank(pages),meta=rows.meta||{};let a=acctFor(meta.bank);
+   if(meta.card&&(acc(a)||{}).kind!=="card"){const al=BANK_ALIASES.find(b=>b[0]===meta.bank);a=(al&&cards().find(c=>al[1].test(c.name))||{}).id||(cards().length===1?cards()[0].id:"");
+    if(!a&&al){a="card-"+meta.bank;if(!acc(a)){accounts.push({id:a,name:(acc(meta.bank)||{name:meta.bank.toUpperCase()}).name+" credit card",kind:"card"});save();fillAccSelects()}}}
+   rows.forEach(e=>{e.account=a});showPreview(rows,"I read the PDF but couldn't find a table of transactions in it.",{account:a,meta,bank:true})}}
+ catch(e){setBusy(null,"");if(e&&e.name==="PasswordException"){$("pwMsg").textContent=pw?"That password didn't work. Try again.":"This statement has a password. Type the password your bank gave you for statements.";$("pwDlg").showModal();$("pw").focus()}else setBusy(null,"Couldn't read that PDF.")}}
+let pdfQueue=[];
+async function nextPdf(){const f=pdfQueue.shift();if(!f)return;pdfBuf=new Uint8Array(await f.arrayBuffer());await readPdf()}
 async function handleFiles(files){const imgs=[],pdfs=[];for(const f of files){if(/pdf/i.test(f.type)||/\.pdf$/i.test(f.name||""))pdfs.push(f);else if(/^image\//.test(f.type))imgs.push(f)}
- $("rawBox").hidden=true;
- if(pdfs.length){pdfBuf=new Uint8Array(await pdfs[0].arrayBuffer());await readPdf();return}
- if(imgs.length)await readImages(imgs);else $("impNote").textContent="That isn't a picture or a PDF."}
+ if($("add").open)$("add").close();pdfQueue=pdfs;
+ if(imgs.length)await readImages(imgs);else if(pdfs.length)await nextPdf();else setBusy(null,"That isn't a picture or a PDF.")}
 $("fileIn").onchange=e=>{const f=[...e.target.files];e.target.value="";if(f.length)handleFiles(f)};
-$("pwGo").onclick=()=>pdfBuf&&readPdf($("pw").value);
+$("pwGo").onclick=ev=>{ev.preventDefault();if(pdfBuf)readPdf($("pw").value)};
+$("pwCancel").onclick=ev=>{ev.preventDefault();$("pwDlg").close()};
+$("busyX").onclick=()=>{stopRead=true;setBusy(null,"")};
+$("txtGo").onclick=()=>showPreview(parseTexts($("txtIn").value,"UPI"),"I couldn't spot a payment in that text.");
+$("csvGo").onclick=()=>showPreview(parseCsv($("txtIn").value),"No rows had a date and an amount.");
 
 // files shared from the gallery land in a local cache via sw.js
 async function readInbox(){if(!("caches" in window))return;const inbox=await caches.open("share-inbox"),reqs=await inbox.keys();if(!reqs.length)return;
@@ -438,51 +733,59 @@ async function readInbox(){if(!("caches" in window))return;const inbox=await cac
 
 // ---------- backup
 function download(name,type,body){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([body],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
+const backupJson=()=>JSON.stringify({app:"daily-spending",version:3,items,accounts,tags,statements},null,1);
 $("bkSave").onclick=()=>{download(`spending-backup-${today()}.json`,"application/json",backupJson());$("bkNote").textContent=`Saved ${items.length} entries to your Downloads.`};
 $("csvSave").onclick=()=>download(`spending-${today()}.csv`,"text/csv",csvText());
 $("bkIn").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
- try{const j=JSON.parse(await f.text()),l=Array.isArray(j)?j:j.items;if(!Array.isArray(l))throw 0;const r=addEntries(l.filter(valid));$("bkNote").textContent=`Restored ${r.added}. ${r.skipped?r.skipped+" were already here.":""}`}
+ try{const j=JSON.parse(await f.text()),l=Array.isArray(j)?j:j.items;if(!Array.isArray(l))throw 0;
+  if(Array.isArray(j.accounts))for(const a of j.accounts)if(a&&a.id&&a.name&&!acc(a.id))accounts.push({id:String(a.id),name:String(a.name).slice(0,40),kind:["bank","card","cash","wallet"].includes(a.kind)?a.kind:"bank"});
+  if(Array.isArray(j.tags))for(const t of j.tags)if(typeof t==="string"&&!tags.includes(t))tags.push(t.slice(0,20));
+  if(Array.isArray(j.statements))for(const s of j.statements)if(s&&s.id&&!statements.some(x=>x.id===s.id))statements.push(s);
+  const r=addEntries(l.filter(valid));fillAccSelects();$("bkNote").textContent=`Restored ${r.added}. ${r.skipped?r.skipped+" were already here.":""}`}
  catch(_){$("bkNote").textContent="That file isn't a Daily Spending backup."}};
 
 // ---------- reset: always saves a backup file and a CSV first, and keeps a copy here to bring back
-const RESET_KEY="spend.lastReset";
-const backupJson=()=>JSON.stringify({app:"daily-spending",version:2,items},null,1);
-function csvText(){const q=s=>/[",]/.test(s)?'"'+String(s).replace(/"/g,'""')+'"':s;return"date,amount,source,category,note,type,kind\n"+items.slice().reverse().map(e=>[e.date,e.amount,e.source,q(e.category),q(e.payee||""),e.type==="in"?"received":"spent",kindOf(e)==="invest"?"investment":kindOf(e)==="in"?"money in":"spend"].join(",")).join("\n")}
-function showRestore(){let r=null;try{r=JSON.parse(localStorage.getItem(RESET_KEY)||"null")}catch(e){}
+function csvText(){const q=s=>/[",\n]/.test(s)?'"'+String(s).replace(/"/g,'""')+'"':s;
+ return"date,amount,type,bucket,category,account,to_account,source,tags,note\n"+items.slice().reverse().map(e=>[e.date,e.amount,e.type==="in"?"received":e.type==="transfer"?"transfer":"spent",BUCKETS[kindOf(e)],q(e.category),q(accName(e.account)),e.type==="transfer"?q(accName(e.to)):"",e.source,q((e.tags||[]).join(" ")),q(e.payee||"")].join(",")).join("\n")}
+async function showRestore(){let r=null;try{r=await kvGet("lastReset")}catch(e){}
  const ok=r&&Array.isArray(r.items)&&r.items.length;$("unreset").hidden=!ok;if(ok)$("unreset").textContent=`Bring back the ${r.items.length} entries from the reset on ${new Date(r.at).toLocaleDateString("en-IN",{day:"numeric",month:"short"})}`}
 $("resetBtn").onclick=()=>{if(!items.length){$("bkNote").textContent="There's nothing to reset.";return}$("rCount").textContent=items.length;$("reset").showModal()};
 $("rCancel").onclick=ev=>{ev.preventDefault();$("reset").close()};
 $("rGo").onclick=ev=>{ev.preventDefault();$("reset").close();const n=items.length,d=today();
- try{localStorage.setItem(RESET_KEY,JSON.stringify({at:Date.now(),items}))}catch(e){}
+ kvPut("lastReset",{at:Date.now(),items,accounts,statements}).catch(()=>{});
  download(`spending-backup-${d}-before-reset.json`,"application/json",backupJson());
  const csv=csvText();setTimeout(()=>download(`spending-${d}-before-reset.csv`,"text/csv",csv),700);
- setTimeout(()=>{items=[];setItems(items);save();showRestore();$("bkNote").textContent=`Saved a backup and a CSV of ${n} entries to your Downloads, then cleared the app.`},1400)};
-$("unreset").onclick=()=>{let r=null;try{r=JSON.parse(localStorage.getItem(RESET_KEY)||"null")}catch(e){}if(!r)return;const x=addEntries(r.items.filter(valid));localStorage.removeItem(RESET_KEY);showRestore();$("bkNote").textContent=`Brought back ${x.added} entries.`};
+ setTimeout(()=>{items=[];statements=[];setItems(items);save();showRestore();$("bkNote").textContent=`Saved a backup and a CSV of ${n} entries to your Downloads, then cleared the app.`},1400)};
+$("unreset").onclick=async()=>{let r=null;try{r=await kvGet("lastReset")}catch(e){}if(!r)return;if(Array.isArray(r.statements))statements=statements.concat(r.statements);const x=addEntries(r.items.filter(valid));await kvDel("lastReset").catch(()=>{});showRestore();$("bkNote").textContent=`Brought back ${x.added} entries.`};
 
 // ---------- install
 let deferred=null;
 addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferred=e;$("installBtn").hidden=false});
 $("installBtn").onclick=async()=>{if(!deferred)return;deferred.prompt();await deferred.userChoice;deferred=null;$("installBtn").hidden=true};
 
-// ---------- wiring
-const setAddType=()=>{const t=$("fType").value;$("fCat").innerHTML=catOptions(t,t==="in"?"Received from someone":"Groceries");$("fSrcL").textContent=t==="in"?"Received in":"Paid with";$("fNoteL").textContent=t==="in"?"From":"What for";$("fNote").placeholder=t==="in"?"Salary, Ramesh, refund":"Milk, bread, auto fare"};
-$("fType").innerHTML=typeOptions("out");$("fType").onchange=setAddType;$("fSrc").innerHTML=srcOptions("Google Pay");setAddType();
-$("fDate").value=today();$("mPick").value=today().slice(0,7);
-$("legend").innerHTML=[["Spent","--k-spend"],["Invested","--k-inv"],["Received","--k-in"]].map(([s,c])=>`<span><i style="background:var(${c})"></i>${esc(s)}</span>`).join("");
-$("fNote").oninput=()=>{const c=classify($("fNote").value,$("fSrc").value,$("fType").value);if(c.cat!=="Other"&&c.cat!=="Received from someone")$("fCat").value=c.cat};
-$("addForm").onsubmit=e=>{e.preventDefault();const a=num($("fAmt").value);if(!(a>0))return;
- addEntries([{type:$("fType").value,date:$("fDate").value||today(),amount:a,payee:$("fNote").value.trim(),source:$("fSrc").value,category:$("fCat").value,ref:"t"+Date.now()}]);
- $("addNote").textContent="Added "+rupee2(a)+".";$("fAmt").value="";$("fNote").value="";$("fAmt").focus()};
-$("mPick").onchange=render;$("q").oninput=()=>renderLog($("mPick").value);$("fKind").onchange=()=>renderLog($("mPick").value);
-$("ver").textContent="Version "+APP_VERSION;showRestore();
-$("pvAll").onchange=e=>{for(const c of $("pvBody").querySelectorAll(".chk"))c.checked=e.target.checked};
-setItems(load());
-if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+// ---------- tabs and wiring
+function go(t){tab=t;for(const p of["home","tx","acc"]){$("t-"+p).hidden=p!==t;const b=document.querySelector(`.nav [data-tab="${p}"]`);b.setAttribute("aria-current",p===t?"page":"false")}scrollTo(0,0);render()}
+document.querySelector(".nav").onclick=e=>{const b=e.target.closest("[data-tab]");if(b)go(b.dataset.tab)};
+$("fab").onclick=()=>{$("fDate").value=today();$("add").showModal()};
+$("addClose").onclick=()=>$("add").close();
+$("mPrev").onclick=()=>{month=shiftMonth(month,-1);render()};$("mNext").onclick=()=>{month=shiftMonth(month,1);render()};
+function fillAccSelects(){$("fAcc").innerHTML=accOptions($("fAcc").value||"");$("fTo").innerHTML=accOptions($("fTo").value||"");
+ const fa=$("fAccF").value;$("fAccF").innerHTML=`<option value="">All accounts</option>`+accounts.map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("")+`<option value="__none">Account not set</option>`;$("fAccF").value=fa;if($("fAccF").value!==fa)$("fAccF").value="";
+ const fk=$("fKind").value;$("fKind").innerHTML=[["all","Everything"],["spend","Spent"],["need","Need"],["want","Want"],["invest","Investment"],["loan","Home loan EMI & prepayment"],["in","Money in"],["transfer","Transfers"]].map(([v,l])=>`<option value="${v}">${l}</option>`).join("")+tags.filter(t=>t!=="Need"&&t!=="Want").map(t=>`<option value="tag:${esc(t)}">Tag: ${esc(t)}</option>`).join("");$("fKind").value=fk||"all";if(!$("fKind").value)$("fKind").value="all"}
+$("fType").innerHTML=typeOptions("out");$("fType").onchange=setAddType;$("fSrc").innerHTML=srcOptions("Google Pay");
+fillAccSelects();
+$("q").oninput=renderLog;$("fKind").onchange=renderLog;$("fAccF").onchange=renderLog;
+$("ver").textContent="Version "+APP_VERSION;
+fillAccSelects();setAddType();
+async function storeStatus(){let p=false;try{p=navigator.storage&&navigator.storage.persist?await navigator.storage.persist():false}catch(e){}
+ let est="";try{const q=await navigator.storage.estimate();if(q&&q.usage)est=` It uses ${(q.usage/1048576).toFixed(1)} MB.`}catch(e){}
+ $("storeNote").textContent=(useLS?"Saved in Chrome's small storage on this phone.":"Saved in this phone's own database. Nothing leaves the phone.")+(p?" Chrome won't clear it on its own.":"")+est+" Clearing Chrome's data for this site, or uninstalling the app, erases it, so keep a backup."}
+const ready=load().then(l=>{setItems(l);fillAccSelects();showRestore();storeStatus();if(storeMsg)toast(storeMsg)}).catch(e=>{toast("Couldn't open your saved entries.")});
 
 // ---------- updates: opening the app always loads the newest version (the service worker fetches the page fresh).
 // If a newer version goes live while the app sits open in the background, a bar offers Refresh when you come back to it.
 if("serviceWorker" in navigator){let reg=null;
- navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>{reg=r;return navigator.serviceWorker.ready}).then(readInbox).catch(()=>{});
+ navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>{reg=r;return navigator.serviceWorker.ready}).then(()=>ready).then(readInbox).catch(()=>{});
  const offer=()=>{if(!$("upd").hidden)return;$("upd").hidden=false;$("updGo").disabled=false;$("updGo").onclick=()=>{$("updGo").disabled=true;location.reload()}};
  const check=async()=>{if(reg)reg.update().catch(()=>{});
   try{const j=await(await fetch("version.json?t="+Date.now(),{cache:"no-store"})).json();if(+j.v>+APP_VERSION)offer()}catch(_){}};

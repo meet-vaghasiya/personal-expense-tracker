@@ -2,15 +2,19 @@
 
 A small phone app that shows, day by day, what you spent, what you invested and what money came in.
 
-- **Spent vs invested:** every category is either spending (gone) or an investment that comes back (SIP and mutual funds, stocks, FD and RD, PPF/NPS/EPF, gold, money lent).
-- **Money in:** salary, money received, refunds and cashback, interest, investments returned.
-- **Reads on the phone:** Google Pay screenshots (payment receipts, bill payments, history), Milkbasket and other order screenshots, Google Pay statement PDFs, and bank statement PDFs (the table of transactions is rebuilt from the page). The same UPI payment found in two places is added once.
+- **Three tabs:** Home (month totals, need vs want, month by month chart, where it went, paid from), Transactions (day list with filters for kind, account, tag and search), Accounts (each bank, card, cash and wallet, transfers, tags, statement check, backup).
+- **Buckets:** everyday spending, investment, home loan EMI and loan prepayment, money in. Every spend has a category and a Need or Want tag you can change, plus your own tags.
+- **Accounts and transfers:** Kotak, HDFC, Bank of Baroda, Cash and Milkbasket wallet to start, and any credit card you add. Money moving between your own accounts is a transfer and isn't counted as spent or received: ATM withdrawals go to Cash, Milkbasket top-ups go to the Milkbasket wallet (orders are the spending), and paying a card bill moves money to the card. The same transfer seen on two statements is matched into one.
+- **Credit cards:** purchases count on the day you buy, on the card. The bill payment is a transfer, so nothing is counted twice.
+- **Statement check:** a bank or card statement's opening and closing balance is checked against the app. Rows missing from the app, app entries not on the statement, and balance jumps in the PDF are listed for you to fix.
+- **Reads on the phone:** many Google Pay and Milkbasket screenshots at once (Milkbasket orders are split by item into dairy, snacks and drinks, groceries and so on), Google Pay statement PDFs, and bank and credit card statement PDFs. Repeats are left unticked.
 - **Change or delete:** tap any entry. Deleting can be undone.
 - **Reset:** always saves a backup file and a CSV to Downloads first, and keeps a copy you can bring back.
+- **Storage:** everything is kept in the phone's own database (IndexedDB) for this site, and the app asks Chrome not to clear it. Data from earlier versions is copied over on first open, and the old copy is left in place.
 
 - Share a Google Pay screenshot or statement PDF to it from your gallery or files. It reads the picture on your phone and shows what it found so you can check it before adding.
 - Everything stays on your phone. The app makes no network calls once installed: the text reader (Tesseract) and PDF reader (pdf.js) are bundled in `vendor/`.
-- Save a backup file now and then from the Backup section, because clearing Chrome's data would erase your spends.
+- Save a backup file now and then from Accounts > Backup, because clearing Chrome's data for this site or uninstalling the app would erase your entries.
 
 ## Put it online (GitHub Pages, free)
 
